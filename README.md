@@ -1,0 +1,164 @@
+<div align="center">
+
+<img src="docs/images/logo.png" width="96" alt="Crashlands Trainer">
+
+# Crashlands 修改器
+
+**《崩溃大陆 1》（Steam 版）中文单机修改器**
+
+锁血 · 无敌 · 移速 · 快速攻击 · 资源倍率 · 装备冷却加速 · 物品编辑器
+
+![version](https://img.shields.io/badge/version-v1.3-2f6fed?style=flat-square)
+![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?style=flat-square)
+![python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white)
+![license](https://img.shields.io/badge/license-免费分享%20禁止倒卖-c0392b?style=flat-square)
+
+**[⬇ 下载最新版](../../releases/latest)** &nbsp;·&nbsp; [使用说明](trainer/使用说明.txt) &nbsp;·&nbsp; [问题反馈](../../issues)
+
+</div>
+
+> [!WARNING]
+> **本软件免费分享，禁止倒卖。** 如果你是在闲鱼、淘宝、付费群等渠道花钱买到的，说明有人拿免费作品在倒卖，请立即申请退款并向平台举报卖家。
+>
+> 作者：**莫吸哥鸡肉卷** &nbsp;·&nbsp; 小黑盒 ID：**43794195** &nbsp;·&nbsp; 更新交流群：**1042115039**
+
+---
+
+## 这是什么？
+
+网上能找到的《崩溃大陆 1》修改器要么失效、要么要装全家桶，风灵月影又只有 2 代。这个工具是专门为 **Steam 版《崩溃大陆 1》** 写的本地单机修改器：
+
+- 直接读写正在运行的游戏进程内存，**不改动游戏文件**，不联网、不上传任何数据
+- 中文界面 + 全局热键（游戏全屏时同样有效），开箱即用，**无需安装 Python**
+- 绿色单文件 `CrashlandsTrainer.exe`，关闭时自动把改过的数值恢复原值
+
+## 功能演示
+
+<table>
+<tr>
+<td align="center"><b>锁血（F1）</b><br><img src="docs/demos/lock-hp.gif" width="420" alt="锁血"></td>
+<td align="center"><b>快速攻击 / 采集（F4）</b><br><img src="docs/demos/attack-speed.gif" width="420" alt="快速攻击"></td>
+</tr>
+<tr>
+<td align="center"><b>移动速度倍率（F3）</b><br><img src="docs/demos/move-speed.gif" width="420" alt="移速"></td>
+<td align="center"><b>装备冷却加速（F10）</b><br><img src="docs/demos/equip-cooldown.gif" width="420" alt="冷却加速"></td>
+</tr>
+<tr>
+<td align="center"><b>资源采集倍率（F9）</b><br><img src="docs/demos/gather-rate.gif" width="420" alt="资源倍率"></td>
+<td align="center"><b>物品数量锁定（F6）</b><br><img src="docs/demos/resource-no-decrease.gif" width="420" alt="物品不减"></td>
+</tr>
+</table>
+
+## 界面预览
+
+<div align="center">
+<img src="docs/images/ui.png" width="640" alt="主界面">
+<br><br>
+<img src="docs/images/welcome.png" width="360" alt="启动弹窗">
+</div>
+
+## 功能一览
+
+| 功能 | 默认热键 | 说明 |
+| --- | :---: | --- |
+| 锁定生命（锁血） | `F1` | 把生命值锁定在最大值（自动记录出现过的最高生命，也可以在界面手动填写固定值） |
+| 无敌（免受伤害） | `F2` | 开启后不会受到伤害 |
+| 移动速度倍率 | `F3` | 默认 2.0 倍，可调 |
+| 快速攻击 / 采集 | `F4` | 默认 3.0 倍，可调 |
+| 昼夜循环 | `F5` | 正常 → 永昼 → 永夜 循环切换 |
+| 物品数量锁定 | `F6` | 开启后消耗品数量不减 |
+| 资源采集倍率 | `F9` | 默认 2.0 倍：采集资源时每一下多给的物资按倍率补足，左侧拾取提示同样生效 |
+| 装备冷却加速 | `F10` | 默认 10 倍：装备（如粉碎球拍）使用后的冷却时间缩短（15 秒 → 约 1.5 秒） |
+| 全部关闭 | `F8` | 一键关闭所有功能并恢复原值 |
+| 其他开关 | — | 禁止生物刷新 / 禁止资源刷新 / 禁止物品掉落 |
+| 等级设置 | — | 直接设置角色等级 |
+| 物品编辑器 | — | 浏览游戏内物品（中/英文名、ID 搜索），修改已有物品数量、添加未拥有的物品 |
+
+> 所有热键都可以用记事本打开 exe 旁边的 `config.json` 修改（`hotkeys` 字段），保存后重启修改器生效。
+
+## 下载与使用
+
+1. 打开 [Releases](../../releases/latest)，下载最新的 `CrashlandsTrainer_v1.3.zip`
+2. 解压到任意目录（建议不要放在 `Program Files` 等需要管理员权限的目录）
+3. **先启动游戏并读取存档**（进入地图）
+4. 双击 `CrashlandsTrainer.exe`。启动时会弹出欢迎/声明窗口，点击「开始使用」后进入主界面
+5. 左上角显示「● 已连接 Crashlands.exe — 运行中」即连接成功；随后勾选功能或按热键即可
+
+<details>
+<summary>常见问题</summary>
+
+**Q：第一次运行被 Windows 拦住了 / 杀毒软件报毒？**
+A：exe 没有数字签名，Windows SmartScreen 会提示「Windows 已保护你的电脑」，点「更多信息」→「仍要运行」即可；PyInstaller 打包的程序偶尔被误报，请添加信任。
+
+**Q：显示「未连接」怎么办？**
+A：确认游戏已经启动并进入存档（在地图里，而不是标题画面），修改器会自动连接，也可以点右侧「重新连接」。
+
+**Q：游戏更新后功能失效？**
+A：修改器依赖游戏当前版本的内存结构，游戏更新后可能需要适配更新，属正常现象。
+
+**Q：资源倍率为什么提示数字慢半拍？**
+A：左侧的「+物品 (N)」提示在每一刀命中时就取好了数，加上去的数量会滞后一刀显示，实际背包数量是立刻增加的。
+
+**Q：修改的物品会不会保存？**
+A：物品改动直接写入游戏内存，游戏保存存档时会一并保存。**修改前建议先备份存档**（`%LOCALAPPDATA%\Crashlands\Game\Saves`）。
+
+**Q：会封号吗？**
+A：这是纯单机修改器，不修改游戏文件、不改 Steam 数据、不联网。请自行判断使用风险，详见下方免责声明。
+
+</details>
+
+## 从源码运行
+
+需要 Python 3.9+（64 位）与 Windows 10/11：
+
+```powershell
+# 直接运行源码版（无需第三方依赖）
+cd trainer
+python cl_trainer.py
+
+# 重新打包成 exe（需要 pyinstaller）
+pip install pyinstaller
+powershell -ExecutionPolicy Bypass -File tools\build_exe.ps1
+```
+
+自检脚本（需要游戏正在运行并已进入存档）：
+
+```powershell
+cd trainer
+python smoke_test.py      # 内存读写与变量定位自检
+python test_gather.py     # 采集倍率机制自检
+python gui_test.py        # 界面回归测试（会短暂改动数值并恢复）
+```
+
+## 目录结构
+
+```
+.
+├─ trainer/                # 修改器源码
+│  ├─ cl_trainer.py        # 界面与逻辑（tkinter）
+│  ├─ clmem.py             # 进程内存 / 数据结构读取
+│  ├─ item_names.json      # 物品中英文名对照
+│  ├─ icon.ico             # 图标
+│  ├─ 使用说明.txt          # 随 exe 分发的说明
+│  └─ *_test.py            # 自检 / 回归脚本
+├─ tools/                  # 打包与测试辅助脚本
+├─ docs/                   # README 图与演示 GIF
+└─ LICENSE
+```
+
+## 声明与许可
+
+- 本软件**免费分享，禁止倒卖**。允许个人免费使用、原样分享；禁止任何形式的付费销售、打包收费或冒充原创。
+- 本工具仅供个人单机娱乐与学习交流，**不修改游戏文件、不联网**；因使用本工具造成的任何存档损坏、数据丢失或账号问题，由使用者自行承担，作者不承担责任。
+- 本工具与 Butterscotch Shenanigans 无关；《Crashlands》及其全部内容的版权归其开发商 / 发行商所有。
+- 详细条款见 [LICENSE](LICENSE)。
+
+---
+
+<div align="center">
+
+作者：**莫吸哥鸡肉卷** &nbsp;·&nbsp; 小黑盒 ID：**43794195** &nbsp;·&nbsp; 更新交流群：**1042115039**
+
+如果这个工具帮到了你，欢迎点个 ⭐ Star 支持一下
+
+</div>
