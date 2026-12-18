@@ -4,9 +4,9 @@
 
 **《崩溃大陆 1》（Steam 版）中文单机修改器**
 
-锁血 · 无敌 · 移速 · 快速攻击 · 资源倍率 · 装备冷却加速 · 物品编辑器
+锁血 · 无敌 · 移速 · 快速攻击 · 资源倍率 · 资源不减反增 · 装备冷却加速 · 物品编辑器
 
-![version](https://img.shields.io/badge/version-v1.4-2f6fed?style=flat-square)
+![version](https://img.shields.io/badge/version-v1.5-2f6fed?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?style=flat-square)
 ![python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![license](https://img.shields.io/badge/license-免费分享%20禁止倒卖-c0392b?style=flat-square)
@@ -77,7 +77,7 @@
 
 ## 下载与使用
 
-1. 打开 [Releases](../../releases/latest)，下载最新的 `CrashlandsTrainer_v1.4.zip`
+1. 打开 [Releases](../../releases/latest)，下载最新的 `CrashlandsTrainer_v1.5.zip`
 2. 解压到任意目录（建议不要放在 `Program Files` 等需要管理员权限的目录）
 3. **先启动游戏并读取存档**（进入地图）
 4. 双击 `CrashlandsTrainer.exe`。启动时会弹出欢迎/声明窗口，点击「开始使用」后进入主界面

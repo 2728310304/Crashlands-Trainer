@@ -25,8 +25,8 @@ if not os.path.exists(NAMES_PATH):                       # a copy next to the ex
     NAMES_PATH = os.path.join(DATA_DIR, 'item_names.json')
 TICK = 0.05      # poll interval; gather swings with 快速采集 on last only ~0.05 s, so the gathering flag needs 20 Hz
 
-APP_TITLE = 'Crashlands 修改器 v1.4  —  Steam 版'
-APP_VERSION = 'v1.4'
+APP_TITLE = 'Crashlands 修改器 v1.5  —  Steam 版'
+APP_VERSION = 'v1.5'
 AUTHOR = '莫吸哥鸡肉卷'
 HEYBOX_ID = '43794195'
 GROUP_NO = '1042115039'
@@ -147,6 +147,8 @@ class Worker(threading.Thread):
         self._totals = None         # ItemTotals: the game's "total ever obtained" map (source of the "+item (N)" toast)
         self._tot_q = queue.Queue()  # (item id, delta) waiting to be added to TOTAL_OWNED by the background thread
         self._tot_thread = None
+        self._tot_lock = threading.Lock()   # serialises TOTAL_OWNED read-modify-write between tick and worker
+        self._tot_warm_game = None          # the Game object whose TOTAL_OWNED map was already pre-scanned
         self.last_added = None  # (item_id, index) of the last item appended to the lists, for 撤销添加
         self._cd_nodes = {}         # {item id: address of the key RValue of its cooldown node}
         self._cd_scanning = set()   # item ids whose node is being heap-scanned right now
@@ -233,6 +235,7 @@ class Worker(threading.Thread):
         self.lock_snapshot = None
         self._lock_slots = None
         self._totals = None
+        self._tot_warm_game = None
         self.base = {}
         self._gr_prev = None
 
@@ -399,6 +402,7 @@ class Worker(threading.Thread):
                 self.status_q.put(('status', {'connected': True, 'player': False, 'msg': '未找到玩家实例（是否在主菜单/加载中？）'}))
                 return
             self.log('已找到玩家实例 (变量表 0x%x, %d 个变量)' % (self.player.base, len(self.player.index)))
+            self._warm_totals()
             self.hp_max_seen = 0.0
             self.base = {}
             self.lock_snapshot = None
@@ -690,9 +694,55 @@ class Worker(threading.Thread):
             self.log('数量锁定: 恢复 %s%s%s' % (', '.join(restored + readded) or '无',
                                             ('；失败 ' + ', '.join(failed)) if failed else '', ''))
 
+    def _warm_totals(self):
+        """Pre-scan the heap for the TOTAL_OWNED map right after the player is found. The first
+        ItemTotals.find() walks the heap (~1 s); doing it lazily would delay the first gather bonus by up to
+        one hit, and the "+item (N)" toast of the first hits would still show the bonus-less total."""
+        g = self.game
+        if g is None or self._tot_warm_game is g:
+            return
+        self._tot_warm_game = g
+
+        def work():
+            try:
+                with self._tot_lock:
+                    t = self._totals
+                    if t is None or t.g is not g:
+                        t = self._totals = ItemTotals(g)
+                iid = 0
+                for _ in range(40):              # the item list is fetched right after connecting; give it a moment
+                    if self.game is not g:
+                        return
+                    it = self.items
+                    if it is not None and it.ids:
+                        for x in it.ids:
+                            if x and x > 0:
+                                iid = x
+                                break
+                        if iid:
+                            break
+                    time.sleep(0.2)
+                if iid:
+                    t.find(iid)                  # scans once, caches the whole node slab (all item ids)
+            except Exception as e:
+                self.log_file('预扫描累计获得数失败: %s' % e)
+
+        threading.Thread(target=work, daemon=True).start()
+
     def _queue_total_bump(self, item_id, delta):
-        """Hand a TOTAL_OWNED increment to the background thread: the heap search for a node takes up to a
-        second and must not stall the feature loop (a stalled tick would miss gather hits)."""
+        """Add delta to TOTAL_OWNED (the game's "total ever obtained" map, which the craft screen and the
+        "+item (N)" toast read). Fast path: when the map was pre-scanned the node is cached, so write right
+        away in the tick and the very next toast already includes the bonus. Only when the node is not
+        cached fall back to the background thread (its heap search can take ~1 s)."""
+        g = self.game
+        t = self._totals
+        if g is not None and t is not None and t.g is g and item_id in t.nodes:
+            try:
+                with self._tot_lock:
+                    if t.bump(item_id, delta):
+                        return
+            except Exception as e:
+                self.log_file('同步累计获得数失败: %s' % e)
         self._tot_q.put((item_id, delta))
         if self._tot_thread is None or not self._tot_thread.is_alive():
             self._tot_thread = threading.Thread(target=self._total_worker, daemon=True)
@@ -710,8 +760,14 @@ class Worker(threading.Thread):
                     continue
                 t = self._totals
                 if t is None or t.g is not g:
-                    t = self._totals = ItemTotals(g)
-                t.bump(item_id, delta)
+                    with self._tot_lock:
+                        t = self._totals
+                        if t is None or t.g is not g:
+                            t = self._totals = ItemTotals(g)
+                if item_id not in t.nodes:
+                    t.find(item_id)              # slow scan, done here so the feature loop keeps running
+                with self._tot_lock:
+                    t.bump(item_id, delta)
             except Exception as e:
                 self.log_file('同步累计获得数失败: %s' % e)
 
