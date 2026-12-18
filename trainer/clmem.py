@@ -342,7 +342,7 @@ class ItemTotals:
     def __init__(self, game):
         self.g = game
         self.nodes = {}        # item id -> node address (key RValue)
-        self.missing = set()   # ids whose full scan found no node
+        self.missing = {}      # item id -> time the full scan found no node (retried later: the node may be added by the game)
         self._regions = None
         self.lo, self.hi = 0, 0    # address span of the slab seen so far (cheap re-scan first)
 
@@ -411,14 +411,16 @@ class ItemTotals:
                 pos = data.find(pat, pos + 1)
         return 0
 
-    def find(self, item_id):
+    def find(self, item_id, force=False):
         proc = self.g.proc
         addr = self.nodes.get(item_id)
         if addr and self._valid(proc, addr, item_id):
             return addr
         self.nodes.pop(item_id, None)
-        if item_id in self.missing:
-            return 0
+        if not force:
+            t = self.missing.get(item_id)
+            if t is not None and time.time() - t < 15.0:
+                return 0
         addr = 0
         if self.lo and self.hi:
             # the slab is usually not far away: look there first (one small read)
@@ -430,12 +432,28 @@ class ItemTotals:
         if addr:
             self._collect_around(addr)
             self.nodes[item_id] = addr
+            self.missing.pop(item_id, None)
             return addr
-        self.missing.add(item_id)
+        self.missing[item_id] = time.time()
         return 0
 
-    def bump(self, item_id, delta):
-        """Add delta to the stored total of item_id (keeps the RValue's kind)."""
+    def get(self, item_id):
+        """Return (value, kind) of the TOTAL_OWNED entry, or (None, None) when the item has no entry (never owned)."""
+        addr = self.find(item_id)
+        if not addr:
+            return None, None
+        b = self.g.proc.read(addr + 0x10, 16)
+        if not b:
+            return None, None
+        kind = struct.unpack_from('<i', b, 12)[0]
+        if kind == INT32:
+            return struct.unpack_from('<i', b, 0)[0], INT32
+        if kind == REAL:
+            return struct.unpack_from('<d', b, 0)[0], REAL
+        return None, kind
+
+    def set(self, item_id, value):
+        """Overwrite the TOTAL_OWNED value, keeping the RValue's kind. False when the item has no entry."""
         addr = self.find(item_id)
         if not addr:
             return False
@@ -445,12 +463,17 @@ class ItemTotals:
             return False
         kind = struct.unpack_from('<i', b, 12)[0]
         if kind == INT32:
-            cur = struct.unpack_from('<i', b, 0)[0]
-            return proc.write(addr + 0x10, struct.pack('<i', cur + int(delta)) + b[4:16])
+            return proc.write(addr + 0x10, struct.pack('<i', int(value)) + b[4:16])
         if kind == REAL:
-            cur = struct.unpack_from('<d', b, 0)[0]
-            return proc.write(addr + 0x10, struct.pack('<d', cur + float(delta)) + b[8:16])
+            return proc.write(addr + 0x10, struct.pack('<d', float(value)) + b[8:16])
         return False
+
+    def bump(self, item_id, delta):
+        """Add delta to the stored count of item_id (keeps the RValue's kind). False when the item has no entry."""
+        cur, _kind = self.get(item_id)
+        if cur is None:
+            return False
+        return self.set(item_id, cur + delta)
 
 
 # ---------------- game ----------------

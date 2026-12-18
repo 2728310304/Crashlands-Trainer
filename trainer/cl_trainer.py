@@ -25,15 +25,15 @@ if not os.path.exists(NAMES_PATH):                       # a copy next to the ex
     NAMES_PATH = os.path.join(DATA_DIR, 'item_names.json')
 TICK = 0.05      # poll interval; gather swings with 快速采集 on last only ~0.05 s, so the gathering flag needs 20 Hz
 
-APP_TITLE = 'Crashlands 修改器 v1.3  —  Steam 版'
-APP_VERSION = 'v1.3'
+APP_TITLE = 'Crashlands 修改器 v1.4  —  Steam 版'
+APP_VERSION = 'v1.4'
 AUTHOR = '莫吸哥鸡肉卷'
 HEYBOX_ID = '43794195'
 GROUP_NO = '1042115039'
 
 DEFAULT_CFG = {
     'hotkeys': {'hp_lock': 'F1', 'invincible': 'F2', 'speed': 'F3', 'rapid': 'F4', 'day': 'F5',
-                'item_lock': 'F6', 'all_off': 'F8', 'gather_rate': 'F9', 'cooldown': 'F10'},
+                'item_lock': 'F6', 'item_gain': 'F7', 'all_off': 'F8', 'gather_rate': 'F9', 'cooldown': 'F10'},
     'speed_mult': 2.0, 'rapid_mult': 3.0, 'gather_mult': 2.0, 'cooldown_mult': 10.0, 'hp_lock_value': 0, 'topmost': False, 'geometry': '',
 }
 
@@ -101,6 +101,7 @@ FEATURE_LABELS = [  # key, label, hotkey key
     ('gather_rate', '资源采集倍率', 'gather_rate'),
     ('cooldown', '装备冷却加速', 'cooldown'),
     ('item_lock', '物品数量锁定 (消耗品不减)', 'item_lock'),
+    ('item_gain', '资源不减反增 (消耗反增)', 'item_gain'),
 ]
 SPAWN_LABELS = [('no_creature', '禁止生物刷新', 'CREATURESPAWN_DISABLED'),
                 ('no_resource', '禁止资源刷新', 'RESOURCESPAWN_DISABLED'),
@@ -186,10 +187,13 @@ class Worker(threading.Thread):
         self._off_since[key] = time.time()
         labels = dict((k, lbl) for k, lbl, _ in FEATURE_LABELS + SPAWN_LABELS)
         self.log('%s %s' % (labels[key], '开启' if value else '关闭'))
-        if key == 'item_lock':
-            self.lock_snapshot = None if not value else {}
-            self._lock_slots = None
-            if value:
+        if key in ('item_lock', 'item_gain'):
+            if not (self.flags['item_lock'] or self.flags['item_gain']):
+                self.lock_snapshot = None
+                self._lock_slots = None
+            elif self.lock_snapshot is None:
+                self.lock_snapshot = {}
+                self._lock_slots = None
                 self._gr_prev = None
         if key == 'gather_rate':
             self._gr_prev, self._gr_frac, self.gr_bonus = None, 0.0, 0
@@ -279,9 +283,14 @@ class Worker(threading.Thread):
         elif op == 'set_count':
             idx, n = int(args[0]), int(args[1])
             it = self.need_items()
+            old = it.stack(idx)
+            iid = it.ids[idx] if 0 <= idx < it.count else -1
             it.set_stack(idx, n)
-            if self.lock_snapshot is not None and 0 <= idx < len(it.ids) and it.ids[idx] >= 0:
-                self.lock_snapshot[it.ids[idx]] = n
+            # keep TOTAL_OWNED in step: the crafting screen and the "have/need" numbers read it, not ITEMSTACKS
+            if iid >= 0 and n != old:
+                self._queue_total_bump(iid, n - old)
+            if self.lock_snapshot is not None and iid >= 0:
+                self.lock_snapshot[iid] = n
             self._gr_prev = None
             self.log('物品 [%d] %s 数量设为 %d' % (idx, args[2] if len(args) > 2 else '', n))
             self.cmd_q.put(('get_items',))
@@ -290,11 +299,18 @@ class Worker(threading.Thread):
             it = self.need_items()
             it.refresh()
             was_owned = iid in it.id_to_idx
+            old = it.stack(it.id_to_idx[iid]) if was_owned else 0
             ok, msg = it.add_item(iid, n)
             self.log(msg)
             self._gr_prev = None
             if ok:
-                self.last_added = None if was_owned else (iid, it.count - 1)
+                new = max(old, n) if was_owned else n
+                delta = new - old
+                if delta > 0:
+                    self._queue_total_bump(iid, delta)
+                if self.lock_snapshot is not None:
+                    self.lock_snapshot[iid] = new          # so the lock does not pull the new count back down
+                self.last_added = None if was_owned else (iid, it.count - 1, delta)
                 self.cmd_q.put(('get_items',))
         elif op == 'undo_add':
             it = self.need_items()
@@ -303,8 +319,13 @@ class Worker(threading.Thread):
             if self.last_added is None or self.last_added[1] != n or it.ids[n] != self.last_added[0]:
                 raise GameError('最后一次添加的物品已不在列表末尾（游戏可能又新增了物品），无法撤销，请在游戏里丢弃它')
             iid = self.last_added[0]
+            delta = self.last_added[2] if len(self.last_added) > 2 else 0
             if not it.remove_last():
                 raise GameError('撤销失败：物品列表为空')
+            if delta:
+                self._queue_total_bump(iid, -delta)
+            if self.lock_snapshot is not None:
+                self.lock_snapshot.pop(iid, None)
             self.last_added = None
             self._gr_prev = None
             self.log('已撤销添加物品 %d（索引 %d）' % (iid, n))
@@ -383,7 +404,7 @@ class Worker(threading.Thread):
             self.lock_snapshot = None
             self._lock_slots = None
             self._gr_prev = None
-            if self.flags['item_lock']:
+            if self.flags['item_lock'] or self.flags['item_gain']:
                 self.lock_snapshot = {}
         p = self.player
         self.check_hotkeys()
@@ -414,6 +435,7 @@ class Worker(threading.Thread):
                    'gather_rate': lambda: self.set_flag('gather_rate', not self.flags['gather_rate']),
                    'cooldown': lambda: self.set_flag('cooldown', not self.flags['cooldown']),
                    'item_lock': lambda: self.set_flag('item_lock', not self.flags['item_lock']),
+                   'item_gain': lambda: self.set_flag('item_gain', not self.flags['item_gain']),
                    'day': self.cycle_day, 'all_off': self.all_off}
         for name, act in actions.items():
             vk = vk_of(hk.get(name))
@@ -503,7 +525,7 @@ class Worker(threading.Thread):
             if cur is not None and bool(cur.value) != want:
                 G.write(V[varname], 1 if want else 0)
         # --- item lock ---
-        if self.flags['item_lock']:
+        if self.flags['item_lock'] or self.flags['item_gain']:
             self.apply_item_lock()
         # --- gather rate: items gained while gathering are topped up to mult x ---
         if self.flags['gather_rate']:
@@ -629,9 +651,13 @@ class Worker(threading.Thread):
             idxs = present.get(iid)
             if not idxs:
                 # deleted by the game: put it back, preferably into the slot it was shown in before
-                new_idx, msg = it.append_item(iid, want, 0.0, prefer_slots=slots_of.get(iid, []))
+                amount = want * 2 if self.flags['item_gain'] else want
+                new_idx, msg = it.append_item(iid, amount, 0.0, prefer_slots=slots_of.get(iid, []))
                 if new_idx >= 0:
-                    readded.append('%s×%d' % (iid, want))
+                    readded.append('%s×%d' % (iid, amount))
+                    self._queue_total_bump(iid, amount)   # the game also lowered TOTAL_OWNED (or removed its entry)
+                    if self.lock_snapshot is not None:
+                        self.lock_snapshot[iid] = amount
                     it.refresh()
                     ids, stacks, data = it.ids, it.all_stacks(), it.all_data()
                     inv = it.inventory()
@@ -646,8 +672,20 @@ class Worker(threading.Thread):
                 continue                              # equipment: one entry per instance, nothing to lock
             i = idxs[0]
             if stacks[i] < want:
-                it.set_stack(i, want)
-                restored.append('%s %d→%d' % (iid, stacks[i], want))
+                d = want - stacks[i]                  # amount the game just took away
+                if self.flags['item_gain']:
+                    # 资源不减反增: spending d makes the stack grow by d instead of shrinking,
+                    # so the net change is +d.  TOTAL_OWNED dropped by d when the game consumed;
+                    # adding 2d keeps it in step with the new stack (the crafting screen reads it).
+                    new = want + d
+                    it.set_stack(i, new)
+                    snap[iid] = new                   # the new, higher baseline (so it never falls back)
+                    restored.append('%s %d→%d' % (iid, stacks[i], new))
+                    self._queue_total_bump(iid, 2 * d)
+                else:
+                    it.set_stack(i, want)
+                    restored.append('%s %d→%d' % (iid, stacks[i], want))
+                    self._queue_total_bump(iid, d)    # restore TOTAL_OWNED too (the crafting screen reads it)
         if restored or readded or failed:
             self.log('数量锁定: 恢复 %s%s%s' % (', '.join(restored + readded) or '无',
                                             ('；失败 ' + ', '.join(failed)) if failed else '', ''))

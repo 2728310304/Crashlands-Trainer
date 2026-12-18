@@ -6,7 +6,7 @@
 
 锁血 · 无敌 · 移速 · 快速攻击 · 资源倍率 · 装备冷却加速 · 物品编辑器
 
-![version](https://img.shields.io/badge/version-v1.3-2f6fed?style=flat-square)
+![version](https://img.shields.io/badge/version-v1.4-2f6fed?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?style=flat-square)
 ![python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![license](https://img.shields.io/badge/license-免费分享%20禁止倒卖-c0392b?style=flat-square)
@@ -64,7 +64,8 @@
 | 移动速度倍率 | `F3` | 默认 2.0 倍，可调 |
 | 快速攻击 / 采集 | `F4` | 默认 3.0 倍，可调 |
 | 昼夜循环 | `F5` | 正常 → 永昼 → 永夜 循环切换 |
-| 物品数量锁定 | `F6` | 开启后消耗品数量不减 |
+| 物品数量锁定 | `F6` | 开启后消耗品数量不减，合成/制作消耗时工作台的"拥有数"也会一起恢复 |
+| 资源不减反增 | `F7` | 游戏消耗多少资源，背包里反而多多少；工作台"拥有数"同步增加，可反复合成 |
 | 资源采集倍率 | `F9` | 默认 2.0 倍：采集资源时每一下多给的物资按倍率补足，左侧拾取提示同样生效 |
 | 装备冷却加速 | `F10` | 默认 10 倍：装备（如粉碎球拍）使用后的冷却时间缩短（15 秒 → 约 1.5 秒） |
 | 全部关闭 | `F8` | 一键关闭所有功能并恢复原值 |
@@ -76,7 +77,7 @@
 
 ## 下载与使用
 
-1. 打开 [Releases](../../releases/latest)，下载最新的 `CrashlandsTrainer_v1.3.zip`
+1. 打开 [Releases](../../releases/latest)，下载最新的 `CrashlandsTrainer_v1.4.zip`
 2. 解压到任意目录（建议不要放在 `Program Files` 等需要管理员权限的目录）
 3. **先启动游戏并读取存档**（进入地图）
 4. 双击 `CrashlandsTrainer.exe`。启动时会弹出欢迎/声明窗口，点击「开始使用」后进入主界面
