@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="docs/images/logo.png" width="96" alt="Crashlands Trainer">
-
 # Crashlands 修改器
 
 **《崩溃大陆 1》（Steam 版）中文单机修改器**
