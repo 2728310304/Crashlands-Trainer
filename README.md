@@ -6,7 +6,7 @@
 
 锁血 · 无敌 · 移速 · 快速攻击 · 资源倍率 · 资源不减反增 · 装备冷却加速 · 物品编辑器
 
-![version](https://img.shields.io/badge/version-v1.5-2f6fed?style=flat-square)
+![version](https://img.shields.io/badge/version-v1.6-2f6fed?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?style=flat-square)
 ![python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![license](https://img.shields.io/badge/license-免费分享%20禁止倒卖-c0392b?style=flat-square)
@@ -42,7 +42,7 @@
 <td align="center"><b>装备冷却加速（F10）</b><br><img src="docs/demos/equip-cooldown.gif" width="420" alt="冷却加速"></td>
 </tr>
 <tr>
-<td align="center"><b>资源采集倍率（F9）</b><br><img src="docs/demos/gather-rate.gif" width="420" alt="资源倍率"></td>
+<td align="center"><b>资源获取倍率（F9）</b><br><img src="docs/demos/gather-rate.gif" width="420" alt="资源倍率"></td>
 <td align="center"><b>物品数量锁定（F6）</b><br><img src="docs/demos/resource-no-decrease.gif" width="420" alt="物品不减"></td>
 </tr>
 </table>
@@ -66,7 +66,7 @@
 | 昼夜循环 | `F5` | 正常 → 永昼 → 永夜 循环切换 |
 | 物品数量锁定 | `F6` | 开启后消耗品数量不减，合成/制作消耗时工作台的"拥有数"也会一起恢复 |
 | 资源不减反增 | `F7` | 游戏消耗多少资源，背包里反而多多少；工作台"拥有数"同步增加，可反复合成 |
-| 资源采集倍率 | `F9` | 默认 2.0 倍：采集资源时每一下多给的物资按倍率补足，左侧拾取提示同样生效 |
+| 资源获取倍率 | `F9` | 默认 2.0 倍：任何来源的物品获得都按倍率补足（采集植物/树木/石头、击败怪物掉落、任务奖励等）；每 0.05 秒按物品 ID 的总数对比判断，不依赖"正在采集"标志，稳定不漏 |
 | 装备冷却加速 | `F10` | 默认 10 倍：装备（如粉碎球拍）使用后的冷却时间缩短（15 秒 → 约 1.5 秒） |
 | 全部关闭 | `F8` | 一键关闭所有功能并恢复原值 |
 | 其他开关 | — | 禁止生物刷新 / 禁止资源刷新 / 禁止物品掉落 |
@@ -77,7 +77,7 @@
 
 ## 下载与使用
 
-1. 打开 [Releases](../../releases/latest)，下载最新的 `CrashlandsTrainer_v1.5.zip`
+1. 打开 [Releases](../../releases/latest)，下载最新的 `CrashlandsTrainer_v1.6.zip`
 2. 解压到任意目录（建议不要放在 `Program Files` 等需要管理员权限的目录）
 3. **先启动游戏并读取存档**（进入地图）
 4. 双击 `CrashlandsTrainer.exe`。启动时会弹出欢迎/声明窗口，点击「开始使用」后进入主界面
@@ -96,7 +96,7 @@ A：确认游戏已经启动并进入存档（在地图里，而不是标题画�
 A：修改器依赖游戏当前版本的内存结构，游戏更新后可能需要适配更新，属正常现象。
 
 **Q：资源倍率为什么提示数字慢半拍？**
-A：左侧的「+物品 (N)」提示在每一刀命中时就取好了数，加上去的数量会滞后一刀显示，实际背包数量是立刻增加的。
+A：左侧的「+物品 (N)」提示在每一刀命中时就取好了数，加上去的数量会滞后一刀显示，实际背包数量是立刻增加的。F9 现在对所有物品获得生效（采集和怪物掉落都算）。
 
 **Q：修改的物品会不会保存？**
 A：物品改动直接写入游戏内存，游戏保存存档时会一并保存。**修改前建议先备份存档**（`%LOCALAPPDATA%\Crashlands\Game\Saves`）。
@@ -125,7 +125,7 @@ powershell -ExecutionPolicy Bypass -File tools\build_exe.ps1
 ```powershell
 cd trainer
 python smoke_test.py      # 内存读写与变量定位自检
-python test_gather.py     # 采集倍率机制自检
+python test_gather.py     # 获取倍率机制自检（含掉落/未采集时获得、倍率取整）
 python gui_test.py        # 界面回归测试（会短暂改动数值并恢复）
 ```
 

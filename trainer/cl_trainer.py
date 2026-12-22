@@ -23,10 +23,9 @@ CONFIG_PATH = os.path.join(APP_DIR, 'config.json')
 NAMES_PATH = os.path.join(APP_DIR, 'item_names.json')
 if not os.path.exists(NAMES_PATH):                       # a copy next to the exe overrides the bundled one
     NAMES_PATH = os.path.join(DATA_DIR, 'item_names.json')
-TICK = 0.05      # poll interval; gather swings with 快速采集 on last only ~0.05 s, so the gathering flag needs 20 Hz
-
-APP_TITLE = 'Crashlands 修改器 v1.5  —  Steam 版'
-APP_VERSION = 'v1.5'
+TICK = 0.05      # poll interval of the feature loop (20 Hz): fast enough to see every stack change made by the game
+APP_TITLE = 'Crashlands 修改器 v1.6  —  Steam 版'
+APP_VERSION = 'v1.6'
 AUTHOR = '莫吸哥鸡肉卷'
 HEYBOX_ID = '43794195'
 GROUP_NO = '1042115039'
@@ -98,7 +97,7 @@ FEATURE_LABELS = [  # key, label, hotkey key
     ('invincible', '无敌 (免受伤害)', 'invincible'),
     ('speed', '移动速度倍率', 'speed'),
     ('rapid', '快速攻击 / 采集', 'rapid'),
-    ('gather_rate', '资源采集倍率', 'gather_rate'),
+    ('gather_rate', '资源获取倍率 (采集/掉落)', 'gather_rate'),
     ('cooldown', '装备冷却加速', 'cooldown'),
     ('item_lock', '物品数量锁定 (消耗品不减)', 'item_lock'),
     ('item_gain', '资源不减反增 (消耗反增)', 'item_gain'),
@@ -139,9 +138,7 @@ class Worker(threading.Thread):
         self._mspd_target = 0.0
         self._off_since = {}
         self._prev = {}
-        self._gr_prev = None        # {index: stack} last seen by the gather multiplier (after its own bonus)
-        self._gr_ids = None
-        self._gr_last_active = 0.0  # when the player was last seen gathering
+        self._gr_prev = None        # {item id: owned count} last seen by the gain multiplier (after its own bonus)
         self._gr_frac = 0.0         # fractional remainder of the bonus, so 1.5x gives 1,2,1,2...
         self.gr_bonus = 0           # total bonus items granted since the feature was switched on
         self._totals = None         # ItemTotals: the game's "total ever obtained" map (source of the "+item (N)" toast)
@@ -199,7 +196,6 @@ class Worker(threading.Thread):
                 self._gr_prev = None
         if key == 'gather_rate':
             self._gr_prev, self._gr_frac, self.gr_bonus = None, 0.0, 0
-            self._gr_last_active = 0.0
         if key == 'cooldown' and not value:
             self._cd_nodes = {}
         if key == 'invincible' and not value and self.player and self.game and self.game.player_valid():
@@ -425,8 +421,7 @@ class Worker(threading.Thread):
                 'movespeed': ms.value if ms and ms.kind == REAL else None,
                 'hp_lock': self.hp_lock_value or self.hp_max_seen,
                 'flags': dict(self.flags), 'day': self.day,
-                'gathering': bool(p.read_ptr(VAR['gathering']) is not None and p.read_ptr(VAR['gathering']).value),
-                'gr_bonus': self.gr_bonus,
+                'gr_bonus': self.gr_bonus, 'gather_mult': self.gather_mult,
                 'cd_active': self.cd_active,
             }))
 
@@ -531,7 +526,7 @@ class Worker(threading.Thread):
         # --- item lock ---
         if self.flags['item_lock'] or self.flags['item_gain']:
             self.apply_item_lock()
-        # --- gather rate: items gained while gathering are topped up to mult x ---
+        # --- gain rate: any item gain (gathering, monster drops, rewards...) is topped up to mult x ---
         if self.flags['gather_rate']:
             self.apply_gather_rate()
         # --- equipment cooldowns run mult x faster ---
@@ -772,64 +767,56 @@ class Worker(threading.Thread):
                 self.log_file('同步累计获得数失败: %s' % e)
 
     def apply_gather_rate(self):
-        """The game has no yield variable we could set, so the bonus is applied from outside: the stack list is
-        polled every tick; any increase seen while the player is gathering (or within a second afterwards, the last
-        hit may land as the swing ends) is topped up by (mult - 1) x increase."""
-        g, p = self.game, self.player
+        """物品获取倍率（F9）。游戏没有可改的产量变量，加成由修改器从外部补：每 50ms 轮询一次物品列表，
+        只要某个物品的持有总数变多（采集植物/树木、击败怪物掉落的战利品、任务奖励、购买……任何来源），
+        就把对应堆叠补上 (倍率-1)× 本次增量。按"每个物品 id 的堆叠总和"比较而不是按列表下标比较，
+        所以游戏对列表重新排序、压缩、追加新物品都不会让一次获得被漏掉；也不再依赖"正在采集"这个状态。"""
+        g = self.game
         it = self.need_items()
         m = self.gather_mult
-        gr = p.read_ptr(VAR['gathering'])
-        active = gr is not None and gr.value not in (0.0, -4.0) and gr.value is not False
-        now = time.time()
-        if active:
-            if now - self._gr_last_active > 1.0:
-                gt = p.read_ptr(VAR['gathertarget'])
-                self.log('检测到采集 (目标 %s)' % (int(gt.value) if gt and gt.kind == REAL else '?'))
-            self._gr_last_active = now
         hdr = g.list_by_index(g.global_scope().handle(VAR['ITEMSTACKS']))
         if hdr and hdr[0] != it.count:
             it.refresh()
         stacks = it.all_stacks()
         ids = it.ids
-        prev, prev_ids = self._gr_prev, self._gr_ids
-        self._gr_prev, self._gr_ids = dict(enumerate(stacks)), list(ids)
+        cur = {}
+        for i, s in enumerate(stacks):
+            if i < len(ids) and ids[i] >= 0 and s > 0:
+                cur[ids[i]] = cur.get(ids[i], 0) + s
+        prev = self._gr_prev
+        self._gr_prev = cur
         if prev is None:
             return
-        in_window = active or (now - self._gr_last_active) < 1.0
-        if not in_window:
-            return
-        same_prefix = prev_ids is not None and prev_ids[:len(prev)] == ids[:len(prev)]
         bonus = 0
         gained = []
-        for i, s in enumerate(stacks):
-            if i >= len(ids) or ids[i] < 0:
-                continue                                   # the game's placeholder rows (id -1) are not items
-            if i < len(prev):
-                d = s - prev[i] if same_prefix else 0        # index shifted (list rewritten) -> not a gain
-            else:
-                d = s                                      # entry appended during the gather counts as gained
+        for iid, tot in cur.items():
+            d = tot - prev.get(iid, 0)
             if d <= 0:
                 continue
             extra = d * (m - 1.0) + self._gr_frac
             n = int(extra)
             self._gr_frac = extra - n
-            if n > 0:
-                new = s + n
-                it.set_stack(i, new)
-                stacks[i] = new
-                self._gr_prev[i] = new
-                if self.lock_snapshot is not None and ids[i] in self.lock_snapshot:
-                    self.lock_snapshot[ids[i]] = max(self.lock_snapshot[ids[i]], new)
-                # keep the game's "total ever obtained" count in step with the bonus, so the "+item (N)"
-                # toast counts the earlier bonuses too (the toast of the current hit is a snapshot taken
-                # before this write, so it lags behind by one hit — see README). Done in the background:
-                # the first heap search for a node takes up to a second.
-                self._queue_total_bump(ids[i], n)
-                bonus += n
-                gained.append('%d×物品%d' % (n, ids[i] if i < len(ids) else -1))
+            if n <= 0:
+                continue
+            i = it.id_to_idx.get(iid)
+            if i is None:
+                continue
+            s = it.stack(i)
+            new = s + n
+            if not it.set_stack(i, new):
+                continue
+            self._gr_prev[iid] = tot + n      # after our write: our own bonus must not look like a new gain next tick
+            if self.lock_snapshot is not None and iid in self.lock_snapshot:
+                self.lock_snapshot[iid] = max(self.lock_snapshot[iid], new)
+            # keep the game's "total ever obtained" count in step with the bonus, so the "+item (N)"
+            # toast counts the earlier bonuses too (the toast of the current hit is a snapshot taken
+            # before this write, so it lags behind by one hit — see README).
+            self._queue_total_bump(iid, n)
+            bonus += n
+            gained.append('%d×物品%d' % (n, iid))
         if bonus:
             self.gr_bonus += bonus
-            self.log('采集加成 +%d 件 (%s)，倍率 %.1f，累计 %d' % (bonus, ', '.join(gained), m, self.gr_bonus))
+            self.log('获取加成 +%d 件 (%s)，倍率 %.1f，累计 %d' % (bonus, ', '.join(gained), m, self.gr_bonus))
 
 
 class App(tk.Tk):
@@ -1121,7 +1108,7 @@ class App(tk.Tk):
             '' if hp is None else '%d' % hp, '' if not st.get('hp_lock') else '%d' % st['hp_lock'],
             st.get('level', ''), '' if st.get('movespeed') is None else '%.1f' % st['movespeed'])
         if st.get('flags', {}).get('gather_rate'):
-            info += '\n采集: %s    采集加成累计: +%d 件' % ('进行中' if st.get('gathering') else '未采集', st.get('gr_bonus', 0))
+            info += '\n物品获取倍率: %.1f 倍（采集/掉落都生效）    加成累计: +%d 件' % (st.get('gather_mult', 2.0), st.get('gr_bonus', 0))
         if st.get('flags', {}).get('cooldown'):
             info += '\n冷却加速: %s' % ('%d 件装备计时中' % st['cd_active'] if st.get('cd_active') else '等待装备使用…')
         self.info_var.set(info)
