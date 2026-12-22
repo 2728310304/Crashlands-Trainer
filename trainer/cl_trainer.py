@@ -24,8 +24,8 @@ NAMES_PATH = os.path.join(APP_DIR, 'item_names.json')
 if not os.path.exists(NAMES_PATH):                       # a copy next to the exe overrides the bundled one
     NAMES_PATH = os.path.join(DATA_DIR, 'item_names.json')
 TICK = 0.05      # poll interval of the feature loop (20 Hz): fast enough to see every stack change made by the game
-APP_TITLE = 'Crashlands 修改器 v1.6.2  —  Steam 版'
-APP_VERSION = 'v1.6.2'
+APP_TITLE = 'Crashlands 修改器 v1.6.3  —  Steam 版'
+APP_VERSION = 'v1.6.3'
 AUTHOR = '莫吸哥鸡肉卷'
 HEYBOX_ID = '43794195'
 GROUP_NO = '1042115039'
@@ -144,6 +144,7 @@ class Worker(threading.Thread):
         self._mspd_target = 0.0
         self._off_since = {}
         self._prev = {}
+        self._base_table_addr = 0    # variable-table address for which self.base (the learned original values) is valid
         self._gr_prev = None        # {item id: owned count} last seen by the gain multiplier (after its own bonus)
         self._gr_frac = 0.0         # fractional remainder of the bonus, so 1.5x gives 1,2,1,2...
         self.gr_bonus = 0           # total bonus items granted since the feature was switched on
@@ -413,6 +414,19 @@ class Worker(threading.Thread):
                 self.status_q.put(('status', {'connected': True, 'player': False, 'msg': '未找到玩家实例（是否在主菜单/加载中？）'}))
                 return
             self.log('已找到玩家实例 (变量表 0x%x, %d 个变量)' % (self.player.base, len(self.player.index)))
+            # The player instance can be replaced while the process stays alive (new game / load another save /
+            # reload). Everything learned from the old instance must be dropped, otherwise the speed / rapid
+            # features keep writing to the dead instance's numbers and F7/F9 update the old save's
+            # TOTAL_OWNED map: from the outside this looks like "works once, then nothing happens".
+            if self.base or self.lock_snapshot or self._totals is not None or self._gr_prev is not None:
+                self.log('玩家实例已更换，重新学习原始数值（已开启的功能自动重新生效）')
+            self._totals = None
+            self._tot_warm_game = None
+            self._tot_q = queue.Queue()
+            self._rapid_targets = {}
+            self._mspd_target = 0.0
+            self._off_since = {}
+            self._prev = {}
             self._warm_totals()
             self.hp_max_seen = 0.0
             self.god_hp = 0.0
@@ -475,6 +489,27 @@ class Worker(threading.Thread):
                 self.base[n] = r.value
             self._prev[n] = r.value
 
+    def _learn_base(self, key, names, now):
+        """Keep self.base (the game's own values) valid for the current player instance.
+
+        Switch off: remember a value only after it has been identical on two consecutive ticks and at least
+        0.3 s has passed since the switch was turned off (so the restored value is what gets remembered).
+        Switch on and a name has NO baseline at all (player instance was replaced while the switch stayed
+        on, or the switch was flipped off->on within 0.3 s so the old baseline was never re-learned, or the
+        switch was turned on before any baseline had been captured): adopt the current value right away.
+        The feature block below has not written the new instance yet, so that value is the game's own; the
+        very same tick then enforces base*mult on it."""
+        missing = [n for n in names if n not in self.base]
+        if missing and self.flags[key]:
+            for n in missing:
+                r = self.player.read_ptr(VAR[n])
+                if r is not None and r.kind == REAL and r.value > 0:
+                    self.base[n] = r.value
+                    self._prev[n] = r.value
+            return
+        if not self.flags[key] and now - self._off_since.get(key, 0) > 0.3:
+            self._capture_base(names)
+
     def cycle_day(self):
         self.day = {'off': 'day', 'day': 'night', 'night': 'off'}[self.day]
         self.log('昼夜: %s' % {'off': '正常', 'day': '永昼', 'night': '永夜'}[self.day])
@@ -482,12 +517,10 @@ class Worker(threading.Thread):
     def apply_features(self):
         g, p = self.game, self.player
         V = VAR
-        # --- capture baselines while features are off (stable values only, ≥0.3 s after switching off) ---
+        # --- learn baselines (keeps the original values valid across player-instance changes, see _learn_base) ---
         now = time.time()
-        if not self.flags['speed'] and now - self._off_since.get('speed', 0) > 0.3:
-            self._capture_base(('movespeed', 'mspd'))
-        if not self.flags['rapid'] and now - self._off_since.get('rapid', 0) > 0.3:
-            self._capture_base(('swing_duration', 'swing_maxcool', 'gatherswing_duration', 'gatherswing_maxcool'))
+        self._learn_base('speed', ('movespeed', 'mspd'), now)
+        self._learn_base('rapid', ('swing_duration', 'swing_maxcool', 'gatherswing_duration', 'gatherswing_maxcool'), now)
         # --- 无敌 (god mode) ---
         # How HP actually works in this game (found by watching the live values):
         #   * whenever the natural-regeneration countdown (hp_regentimer, counts down to 0, then heals hp up
@@ -727,10 +760,6 @@ class Worker(threading.Thread):
 
         def work():
             try:
-                with self._tot_lock:
-                    t = self._totals
-                    if t is None or t.g is not g:
-                        t = self._totals = ItemTotals(g)
                 iid = 0
                 for _ in range(40):              # the item list is fetched right after connecting; give it a moment
                     if self.game is not g:
@@ -744,8 +773,16 @@ class Worker(threading.Thread):
                         if iid:
                             break
                     time.sleep(0.2)
-                if iid:
-                    t.find(iid)                  # scans once, caches the whole node slab (all item ids)
+                if not iid:
+                    return
+                with self._tot_lock:             # scanning is serialised with the bump worker (both touch t.nodes)
+                    if self.game is not g:
+                        return
+                    t = self._totals
+                    if t is None or t.g is not g:
+                        t = self._totals = ItemTotals(g)
+                    if not t.nodes:
+                        t.find(iid)              # scans once, caches the whole node slab (all item ids)
             except Exception as e:
                 self.log_file('预扫描累计获得数失败: %s' % e)
 
@@ -758,13 +795,15 @@ class Worker(threading.Thread):
         cached fall back to the background thread (its heap search can take ~1 s)."""
         g = self.game
         t = self._totals
-        if g is not None and t is not None and t.g is g and item_id in t.nodes:
+        if g is not None and t is not None and t.g is g and item_id in t.nodes and self._tot_lock.acquire(blocking=False):
             try:
-                with self._tot_lock:
-                    if t.bump(item_id, delta):
-                        return
+                addr = t.nodes.get(item_id)
+                if addr and t._valid(g.proc, addr, item_id) and t.bump(item_id, delta):
+                    return
             except Exception as e:
                 self.log_file('同步累计获得数失败: %s' % e)
+            finally:
+                self._tot_lock.release()
         self._tot_q.put((item_id, delta))
         if self._tot_thread is None or not self._tot_thread.is_alive():
             self._tot_thread = threading.Thread(target=self._total_worker, daemon=True)
@@ -780,15 +819,12 @@ class Worker(threading.Thread):
                 g = self.game
                 if g is None:
                     continue
-                t = self._totals
-                if t is None or t.g is not g:
-                    with self._tot_lock:
-                        t = self._totals
-                        if t is None or t.g is not g:
-                            t = self._totals = ItemTotals(g)
-                if item_id not in t.nodes:
-                    t.find(item_id)              # slow scan, done here so the feature loop keeps running
                 with self._tot_lock:
+                    t = self._totals
+                    if t is None or t.g is not g:
+                        t = self._totals = ItemTotals(g)
+                    if item_id not in t.nodes:
+                        t.find(item_id)          # slow scan, done here so the feature loop keeps running
                     t.bump(item_id, delta)
             except Exception as e:
                 self.log_file('同步累计获得数失败: %s' % e)
