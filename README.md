@@ -6,7 +6,7 @@
 
 无敌（不受伤害） · 移速 · 快速攻击 · 资源倍率 · 资源不减反增 · 装备冷却加速 · 物品编辑器
 
-![version](https://img.shields.io/badge/version-v1.6.1-2f6fed?style=flat-square)
+![version](https://img.shields.io/badge/version-v1.6.2-2f6fed?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?style=flat-square)
 ![python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![license](https://img.shields.io/badge/license-免费分享%20禁止倒卖-c0392b?style=flat-square)
@@ -70,13 +70,13 @@
 | 全部关闭 | `F8` | 一键关闭所有功能并恢复原值 |
 | 其他开关 | — | 禁止生物刷新 / 禁止资源刷新 / 禁止物品掉落 |
 | 等级设置 | — | 直接设置角色等级 |
-| 物品编辑器 | — | 浏览游戏内物品（中/英文名、ID 搜索），修改已有物品数量、添加未拥有的物品 |
+| 物品编辑器 | — | 浏览游戏内物品（中/英文名、ID 搜索），修改已有物品数量、添加未拥有的物品；背包格子满了也能添加（自动在背包末尾新增一格） |
 
 > 所有热键都可以用记事本打开 exe 旁边的 `config.json` 修改（`hotkeys` 字段），保存后重启修改器生效。
 
 ## 下载与使用
 
-1. 打开 [Releases](../../releases/latest)，下载最新的 `CrashlandsTrainer_v1.6.1.zip`
+1. 打开 [Releases](../../releases/latest)，下载最新的 `CrashlandsTrainer_v1.6.2.zip`
 2. 解压到任意目录（建议不要放在 `Program Files` 等需要管理员权限的目录）
 3. **先启动游戏并读取存档**（进入地图）
 4. 双击 `CrashlandsTrainer.exe`。启动时会弹出欢迎/声明窗口，点击「开始使用」后进入主界面

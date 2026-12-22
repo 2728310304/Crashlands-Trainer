@@ -787,8 +787,10 @@ class Items:
             return -1, '物品列表长度不一致，放弃添加'
         if o[0] >= o[1] or s[0] >= s[1] or d[0] >= d[1]:
             return -1, '物品列表容量已满，无法追加'
+        inv_hdr = self._list('INVENTORY')
         inv = self.inventory()
         slot = -1
+        extend = False
         for cand in (prefer_slots or []):
             if 0 <= cand < len(inv) and inv[cand] == -1:
                 slot = cand
@@ -796,19 +798,27 @@ class Items:
         if slot < 0 and -1 in inv:
             slot = inv.index(-1)
         if slot < 0:
-            return -1, '背包没有空位，无法添加'
+            # bag is full (every slot is occupied). The INVENTORY ds_list still has spare capacity, so grow it by
+            # one slot at the end and point that slot at the new item.
+            if not inv_hdr or inv_hdr[0] >= inv_hdr[1] or inv_hdr[0] != len(inv):
+                return -1, '背包没有空位，无法添加'
+            slot = inv_hdr[0]
+            extend = True
         n = o[0]
         p.write(d[2] + 16 * n, struct.pack('<dii', float(data), 0, REAL))
         p.write(s[2] + 16 * n, struct.pack('<dii', float(count), 0, REAL))
         # RValue layout is {value(8), flags(4), kind(4)}; an INT32 keeps its value in the low 4 bytes
         p.write(o[2] + 16 * n, struct.pack('<iiii', item_id, 0, 0, INT32))
-        if slot >= 0:
+        if extend:
+            p.write(inv_hdr[2] + 16 * slot, struct.pack('<iiii', n, 0, 0, INT32))
+            p.write(inv_hdr[3] + 8, struct.pack('<Q', slot + 1))
+        elif slot >= 0:
             self.set_inventory_slot(slot, n)
         p.write(o[3] + 8, struct.pack('<Q', n + 1))
         p.write(s[3] + 8, struct.pack('<Q', n + 1))
         p.write(d[3] + 8, struct.pack('<Q', n + 1))
         self.refresh()
-        return n, '已添加物品 %d x%d（索引 %d，背包格 %d）' % (item_id, count, n, slot)
+        return n, '已添加物品 %d x%d（索引 %d，背包格 %d%s）' % (item_id, count, n, slot, '，背包已满，新增一格' if extend else '')
 
     def add_item(self, item_id, count=1, data=0.0):
         """Append a new item to the three parallel lists and expose it in the first empty inventory slot.

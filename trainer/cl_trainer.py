@@ -24,8 +24,8 @@ NAMES_PATH = os.path.join(APP_DIR, 'item_names.json')
 if not os.path.exists(NAMES_PATH):                       # a copy next to the exe overrides the bundled one
     NAMES_PATH = os.path.join(DATA_DIR, 'item_names.json')
 TICK = 0.05      # poll interval of the feature loop (20 Hz): fast enough to see every stack change made by the game
-APP_TITLE = 'Crashlands 修改器 v1.6.1  —  Steam 版'
-APP_VERSION = 'v1.6.1'
+APP_TITLE = 'Crashlands 修改器 v1.6.2  —  Steam 版'
+APP_VERSION = 'v1.6.2'
 AUTHOR = '莫吸哥鸡肉卷'
 HEYBOX_ID = '43794195'
 GROUP_NO = '1042115039'
