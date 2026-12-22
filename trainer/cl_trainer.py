@@ -24,8 +24,8 @@ NAMES_PATH = os.path.join(APP_DIR, 'item_names.json')
 if not os.path.exists(NAMES_PATH):                       # a copy next to the exe overrides the bundled one
     NAMES_PATH = os.path.join(DATA_DIR, 'item_names.json')
 TICK = 0.05      # poll interval of the feature loop (20 Hz): fast enough to see every stack change made by the game
-APP_TITLE = 'Crashlands 修改器 v1.6.4  —  Steam 版'
-APP_VERSION = 'v1.6.4'
+APP_TITLE = 'Crashlands 修改器 v1.6.5  —  Steam 版'
+APP_VERSION = 'v1.6.5'
 AUTHOR = '莫吸哥鸡肉卷'
 HEYBOX_ID = '43794195'
 GROUP_NO = '1042115039'
@@ -155,6 +155,7 @@ class Worker(threading.Thread):
         self._tot_thread = None
         self._tot_lock = threading.Lock()   # serialises TOTAL_OWNED read-modify-write between tick and worker
         self._tot_warm_game = None          # the Game object whose TOTAL_OWNED map was already pre-scanned
+        self._last_gcheck = 0.0             # last time the global variable table was checked for a change
         self.last_added = None  # (item_id, index) of the last item appended to the lists, for 撤销添加
         self._cd_nodes = {}         # {item id: address of the key RValue of its cooldown node}
         self._cd_scanning = set()   # item ids whose node is being heap-scanned right now
@@ -413,6 +414,9 @@ class Worker(threading.Thread):
                 self.status_q.put(('status', {'connected': True, 'player': False, 'msg': '未找到玩家实例（是否在主菜单/加载中？）'}))
                 return
             self.log('已找到玩家实例 (变量表 0x%x, %d 个变量)' % (self.player.base, len(self.player.index)))
+            # The global scope may still be the pre-load one (trainer connected on the title screen): the save
+            # that just finished loading has its own global table / ds_list handles -> rebuild everything.
+            self._recheck_globals()
             # The player instance can be replaced while the process stays alive (new game / load another save /
             # reload). Everything learned from the old instance must be dropped, otherwise the speed / swing
             # features keep writing to the dead instance's numbers and F7/F9 update the old save's
@@ -436,6 +440,9 @@ class Worker(threading.Thread):
             if self.flags['item_lock'] or self.flags['item_gain']:
                 self.lock_snapshot = {}
         p = self.player
+        if now - self._last_gcheck >= 1.0:
+            self._last_gcheck = now
+            self._recheck_globals()
         self.check_hotkeys()
         self.apply_features()
         if now - self._last_status >= 0.5:
@@ -507,6 +514,46 @@ class Worker(threading.Thread):
             return
         if not self.flags[key] and now - self._off_since.get(key, 0) > 0.3:
             self._capture_base(names)
+
+    def _recheck_globals(self, force=False):
+        """Re-resolve the global variable table and drop every cache derived from it when it changed.
+
+        A trainer that connects while the game is still on its title screen / loading a save sees the
+        *pre-load* global scope: the global object (and its variable table, hence every ds_list handle such as
+        ITEMS_OWNED / ITEMSTACKS / TOTAL_OWNED) is a different one from the one the loaded game uses. The
+        trainer then stays "connected" (the old scope can still be read and the old player table keeps its
+        frozen hp = 50.0), the item list is empty and F9 never sees a change. Whenever the table address moves
+        — which is exactly what happens when the save finishes loading — everything is rebuilt."""
+        g = self.game
+        if g is None:
+            return False
+        cur = g.global_table()
+        old = g._global
+        if not force and old is not None and cur == old.base:
+            return False
+        try:
+            g.global_scope(refresh=True)
+        except GameError:
+            return False
+        new = g._global
+        if old is not None and new is not None and new.base == old.base and not force:
+            return False
+        self.items = None
+        self.last_added = None
+        self._totals = None
+        self._tot_warm_game = None
+        self._tot_q = queue.Queue()
+        self._cd_nodes.clear()
+        self._cd_hints.clear()
+        self._cd_caught.clear()
+        self._cd_since.clear()
+        self._gr_prev = None
+        self.cd_active = 0
+        if old is not None:
+            self.log('全局变量表已更新（读档完成），已重置物品/累计/冷却缓存')
+        if old is not None or new is not None:
+            self.cmd_q.put(('get_items',))
+        return True
 
     def cycle_day(self):
         self.day = {'off': 'day', 'day': 'night', 'night': 'off'}[self.day]

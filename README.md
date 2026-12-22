@@ -6,7 +6,7 @@
 
 无敌（不受伤害） · 移速 · 冷却加速 · 资源倍率 · 资源不减反增 · 物品编辑器
 
-![version](https://img.shields.io/badge/version-v1.6.4-2f6fed?style=flat-square)
+![version](https://img.shields.io/badge/version-v1.6.5-2f6fed?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?style=flat-square)
 ![python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![license](https://img.shields.io/badge/license-免费分享%20禁止倒卖-c0392b?style=flat-square)
@@ -75,7 +75,7 @@
 
 ## 下载与使用
 
-1. 打开 [Releases](../../releases/latest)，下载最新的 `CrashlandsTrainer_v1.6.4.zip`（压缩包里带 exe、使用说明、更新说明）
+1. 打开 [Releases](../../releases/latest)，下载最新的 `CrashlandsTrainer_v1.6.5.zip`（压缩包里带 exe、使用说明、更新说明）
 2. 解压到任意目录（建议不要放在 `Program Files` 等需要管理员权限的目录）
 3. **先启动游戏并读取存档**（进入地图）
 4. 双击 `CrashlandsTrainer.exe`。启动时会弹出欢迎/声明窗口，点击「开始使用」后进入主界面
@@ -89,6 +89,9 @@ A：exe 没有数字签名，Windows SmartScreen 会提示「Windows 已保护�
 
 **Q：显示「未连接」怎么办？**
 A：确认游戏已经启动并进入存档（在地图里，而不是标题画面），修改器会自动连接，也可以点右侧「重新连接」。
+
+**Q：显示「已连接」但物品列表是空的，开了 F9 也没反应？**
+A：这是 v1.6.4 及更早版本的一个问题：如果修改器是在游戏还停在标题画面 / 读档过程中打开的，它连上的是读档前的旧数据，读档完成后不会自动换到新的。**v1.6.5 已修复**（会自动发现并重新接管，日志里出现「全局变量表已更新（读档完成）」）；仍建议读完档再开修改器。旧版可以先「重新连接」或重启修改器。
 
 **Q：游戏更新后功能失效？**
 A：修改器依赖游戏当前版本的内存结构，游戏更新后可能需要适配更新，属正常现象。
@@ -132,6 +135,7 @@ python test_god_gui.py    # 界面自检（确认只剩一个 F1 无敌开关、
 python test_refind.py     # 玩家实例重新定位自检（移速/攻速基线重学、快照重建、累计表缓存重建）
 python test_fix.py        # 物品编辑器/数量锁定/资源不减反增回归（新存档无累计表时只校验背包栈）
 python test_v164.py       # v1.6.4 回归：INT32 堆叠写入不再越界 20 字节（不损坏相邻条目）、冷却加速合并挥击、旧配置 rapid 自动丢弃
+python test_stale.py      # v1.6.5 回归：模拟"读档前就连上"——旧的玩家变量表被识别为失效，全局变量表移动后重建全部缓存，F9 恢复生效
 python gui_test.py        # 界面回归测试（会短暂改动数值并恢复）
 ```
 

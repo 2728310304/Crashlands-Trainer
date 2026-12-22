@@ -562,6 +562,13 @@ class Game:
                 return addr
         return 0
 
+    def global_table(self):
+        """The global variable table the game is currently using (its address changes when the global scope is
+        rebuilt, e.g. when a save finishes loading / another save is loaded)."""
+        p = self.proc
+        obj = p.q(p.exe_base + RVA_GLOBAL_OBJ)
+        return p.q(obj + 0x50) if obj else 0
+
     def player_valid(self):
         c = self.player
         if c is None:
@@ -570,7 +577,20 @@ class Game:
         if not hdr or hdr[4:12] != MAGIC:
             return False
         b = self.proc.read(c.index.get(VAR['hp'], 0), 16)
-        return b is not None and struct.unpack_from('<i', b, 12)[0] == REAL
+        if not b or struct.unpack_from('<i', b, 12)[0] != REAL:
+            return False
+        # v1.6.5: the table must still hold exactly the entries we cached. When the game adds new instance
+        # variables it rehashes: the old table is emptied (all slots zero) and a new one is used. The old
+        # RValues then keep their stale values (e.g. hp = 50.0, kind REAL) so the checks above still pass
+        # and the trainer would keep writing to dead numbers forever ("connected but nothing happens").
+        raw = self.proc.read(c.base, c.cap * 16)
+        if raw is None:
+            return False
+        n = 0
+        for ptr, _vid, _hi in struct.iter_unpack('<QII', raw):
+            if ptr:
+                n += 1
+        return n == len(c.index)
 
     # ---- ds_list registry ----
     def list_registry(self):
