@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Headless check of the v1.6.3 fix: when the player instance is replaced while features stay ON
-(new game / load save), the trainer must re-learn the baselines (speed, rapid) and re-locate the
+(new game / load save), the trainer must re-learn the baselines (speed, cooldown/swing) and re-locate the
 TOTAL_OWNED map instead of writing to the dead instance / the old save's map.
 
 The "new instance" is simulated by putting the player's own values back into the live instance
@@ -48,14 +48,14 @@ try:
     if not base_ms or not base_sd:
         fail('baselines were not learned while off')
 
-    # 2) switch speed + rapid ON
+    # 2) switch speed + cooldown (swings) ON
     cmd_q.put(('flag', 'speed', True))
-    cmd_q.put(('flag', 'rapid', True))
+    cmd_q.put(('flag', 'cooldown', True))
     pump(0.8)
     ms_on = p.read_ptr(VAR['movespeed']).value
     sd_on = p.read_ptr(VAR['swing_duration']).value
     print('on: movespeed', ms_on, '(want %.1f) swing_duration %.5f (want %.5f)' % (
-        base_ms * w.speed_mult, sd_on, base_sd / w.rapid_mult))
+        base_ms * w.speed_mult, sd_on, base_sd / w.cooldown_mult))
     if abs(ms_on - base_ms * w.speed_mult) > 0.01:
         fail('speed not applied before re-find')
 
@@ -81,8 +81,8 @@ try:
           'base', w.base.get('movespeed'))
     if abs(ms2 - base_ms * w.speed_mult) > 0.01:
         fail('speed not re-applied after the player instance was replaced')
-    if abs(sd2 - base_sd / w.rapid_mult) > 1e-4:
-        fail('rapid not re-applied after the player instance was replaced')
+    if abs(sd2 - base_sd / w.cooldown_mult) > 1e-4:
+        fail('cooldown (swing) not re-applied after the player instance was replaced')
 
     # 4) TOTAL_OWNED cache was dropped and is being re-built for the new instance.
     #    Note: in a fresh save the game's TOTAL_OWNED map can be completely empty (no nodes yet) —

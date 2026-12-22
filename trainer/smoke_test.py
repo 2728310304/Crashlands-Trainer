@@ -54,12 +54,13 @@ try:
     cmd_q.put(('flag', 'speed', False)); time.sleep(0.4)
     check('speed off movespeed', p.read_ptr(VAR['movespeed']).value, base_ms)
 
-    RAPID_VARS = ('swing_duration', 'swing_maxcool', 'gatherswing_duration', 'gatherswing_maxcool')
-    b_rapid = [p.read_ptr(VAR[n]).value for n in RAPID_VARS]
-    cmd_q.put(('set_rapid_mult', 3.0)); cmd_q.put(('flag', 'rapid', True)); time.sleep(0.5)
-    check('rapid x3 all four', [p.read_ptr(VAR[n]).value for n in RAPID_VARS], [b / 3 for b in b_rapid])
-    cmd_q.put(('flag', 'rapid', False)); time.sleep(0.4)
-    check('rapid off all four', [p.read_ptr(VAR[n]).value for n in RAPID_VARS], b_rapid)
+    SWING_VARS = ('swing_duration', 'swing_maxcool', 'gatherswing_duration', 'gatherswing_maxcool')
+    b_swing = [p.read_ptr(VAR[n]).value for n in SWING_VARS]
+    cmd_q.put(('set_cooldown_mult', 5.0)); cmd_q.put(('flag', 'cooldown', True)); time.sleep(0.5)
+    check('cooldown x5 swings (4 vars)', [p.read_ptr(VAR[n]).value for n in SWING_VARS], [b / 5 for b in b_swing])
+    cmd_q.put(('flag', 'cooldown', False)); time.sleep(0.4)
+    check('cooldown off swings restored', [p.read_ptr(VAR[n]).value for n in SWING_VARS], b_swing)
+    cmd_q.put(('set_cooldown_mult', 10.0))
 
     # 无敌 (god): hp held at 1000x the real max + regeneration countdown frozen at 10 s + invincible flag set
     base_hp = p.read_ptr(VAR['hp']).value

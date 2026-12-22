@@ -24,16 +24,16 @@ NAMES_PATH = os.path.join(APP_DIR, 'item_names.json')
 if not os.path.exists(NAMES_PATH):                       # a copy next to the exe overrides the bundled one
     NAMES_PATH = os.path.join(DATA_DIR, 'item_names.json')
 TICK = 0.05      # poll interval of the feature loop (20 Hz): fast enough to see every stack change made by the game
-APP_TITLE = 'Crashlands 修改器 v1.6.3  —  Steam 版'
-APP_VERSION = 'v1.6.3'
+APP_TITLE = 'Crashlands 修改器 v1.6.4  —  Steam 版'
+APP_VERSION = 'v1.6.4'
 AUTHOR = '莫吸哥鸡肉卷'
 HEYBOX_ID = '43794195'
 GROUP_NO = '1042115039'
 
 DEFAULT_CFG = {
-    'hotkeys': {'god': 'F1', 'speed': 'F3', 'rapid': 'F4', 'day': 'F5',
+    'hotkeys': {'god': 'F1', 'speed': 'F3', 'day': 'F5',
                 'item_lock': 'F6', 'item_gain': 'F7', 'all_off': 'F8', 'gather_rate': 'F9', 'cooldown': 'F10'},
-    'speed_mult': 2.0, 'rapid_mult': 3.0, 'gather_mult': 2.0, 'cooldown_mult': 10.0, 'topmost': False, 'geometry': '',
+    'speed_mult': 2.0, 'gather_mult': 2.0, 'cooldown_mult': 10.0, 'topmost': False, 'geometry': '',
 }
 
 VK = {'SPACE': 0x20, 'TAB': 0x09, 'INSERT': 0x2D, 'DELETE': 0x2E, 'HOME': 0x24, 'END': 0x23,
@@ -80,6 +80,10 @@ def load_cfg():
         cfg['hotkeys'].pop('hp_lock', None)
         cfg['hotkeys'].pop('invincible', None)
         cfg.pop('hp_lock_value', None)
+        # v1.6.4: "快速攻击 / 采集 (rapid, F4)" was merged into "冷却加速 (cooldown, F10)": one switch now speeds up
+        # item cooldowns, weapon/equipment cooldowns and attack/gather swings alike.
+        cfg['hotkeys'].pop('rapid', None)
+        cfg.pop('rapid_mult', None)
     except Exception:
         pass
     return cfg
@@ -102,9 +106,8 @@ def load_names():
 FEATURE_LABELS = [  # key, label, hotkey key
     ('god', '无敌 (不受任何伤害)', 'god'),
     ('speed', '移动速度倍率', 'speed'),
-    ('rapid', '快速攻击 / 采集', 'rapid'),
     ('gather_rate', '资源获取倍率 (采集/掉落)', 'gather_rate'),
-    ('cooldown', '装备冷却加速', 'cooldown'),
+    ('cooldown', '冷却加速 (物品/武器/装备)', 'cooldown'),
     ('item_lock', '物品数量锁定 (消耗品不减)', 'item_lock'),
     ('item_gain', '资源不减反增 (消耗反增)', 'item_gain'),
 ]
@@ -124,7 +127,6 @@ class Worker(threading.Thread):
         self.flags.update({k: False for k, _, _ in SPAWN_LABELS})
         self.day = 'off'          # off | day | night
         self.speed_mult = float(cfg.get('speed_mult', 2.0))
-        self.rapid_mult = float(cfg.get('rapid_mult', 3.0))
         self.gather_mult = float(cfg.get('gather_mult', 2.0))
         self.cooldown_mult = min(100.0, max(1.0, float(cfg.get('cooldown_mult', 10.0))))
         self.god_hp = 0.0         # while 无敌 is on: the huge hp value we hold the player at (max HP x 1000)
@@ -140,7 +142,7 @@ class Worker(threading.Thread):
         self._last_connect_try = 0
         self._last_status = 0
         self._last_item_refresh = 0
-        self._rapid_targets = {}
+        self._swing_targets = {}
         self._mspd_target = 0.0
         self._off_since = {}
         self._prev = {}
@@ -218,7 +220,7 @@ class Worker(threading.Thread):
             except Exception:
                 pass
             self.god_hp = 0.0
-        if key in ('speed', 'rapid') and not value:
+        if key in ('speed', 'cooldown') and not value:
             self.restore_base(key)
 
     def all_off(self):
@@ -236,8 +238,8 @@ class Worker(threading.Thread):
             if n in self.base and self.base[n] > 0:
                 p.write(VAR[n], self.base[n])
         self._mspd_target = 0.0
-        if key == 'rapid':
-            self._rapid_targets = {}
+        if key == 'cooldown':
+            self._swing_targets = {}
 
     def disconnect(self):
         if self.game:
@@ -259,7 +261,7 @@ class Worker(threading.Thread):
             try:
                 self.set_flag('god', False)      # put the real HP back and clear the invincible flag
                 self.restore_base('speed')
-                self.restore_base('rapid')
+                self.restore_base('cooldown')
             except Exception:
                 pass
         self.disconnect()
@@ -358,9 +360,6 @@ class Worker(threading.Thread):
         elif op == 'set_speed_mult':
             self.speed_mult = max(0.1, float(args[0]))
             self.cfg['speed_mult'] = self.speed_mult
-        elif op == 'set_rapid_mult':
-            self.rapid_mult = max(0.1, float(args[0]))
-            self.cfg['rapid_mult'] = self.rapid_mult
         elif op == 'set_gather_mult':
             self.gather_mult = min(100.0, max(1.0, float(args[0])))
             self.cfg['gather_mult'] = self.gather_mult
@@ -415,7 +414,7 @@ class Worker(threading.Thread):
                 return
             self.log('已找到玩家实例 (变量表 0x%x, %d 个变量)' % (self.player.base, len(self.player.index)))
             # The player instance can be replaced while the process stays alive (new game / load another save /
-            # reload). Everything learned from the old instance must be dropped, otherwise the speed / rapid
+            # reload). Everything learned from the old instance must be dropped, otherwise the speed / swing
             # features keep writing to the dead instance's numbers and F7/F9 update the old save's
             # TOTAL_OWNED map: from the outside this looks like "works once, then nothing happens".
             if self.base or self.lock_snapshot or self._totals is not None or self._gr_prev is not None:
@@ -423,7 +422,7 @@ class Worker(threading.Thread):
             self._totals = None
             self._tot_warm_game = None
             self._tot_q = queue.Queue()
-            self._rapid_targets = {}
+            self._swing_targets = {}
             self._mspd_target = 0.0
             self._off_since = {}
             self._prev = {}
@@ -452,14 +451,13 @@ class Worker(threading.Thread):
                 'hp_max': self.hp_max_seen,
                 'flags': dict(self.flags), 'day': self.day,
                 'gr_bonus': self.gr_bonus, 'gather_mult': self.gather_mult,
-                'cd_active': self.cd_active,
+                'cd_active': self.cd_active, 'cooldown_mult': self.cooldown_mult,
             }))
 
     def check_hotkeys(self):
         hk = self.cfg.get('hotkeys', {})
         actions = {'god': lambda: self.set_flag('god', not self.flags['god']),
                    'speed': lambda: self.set_flag('speed', not self.flags['speed']),
-                   'rapid': lambda: self.set_flag('rapid', not self.flags['rapid']),
                    'gather_rate': lambda: self.set_flag('gather_rate', not self.flags['gather_rate']),
                    'cooldown': lambda: self.set_flag('cooldown', not self.flags['cooldown']),
                    'item_lock': lambda: self.set_flag('item_lock', not self.flags['item_lock']),
@@ -520,7 +518,7 @@ class Worker(threading.Thread):
         # --- learn baselines (keeps the original values valid across player-instance changes, see _learn_base) ---
         now = time.time()
         self._learn_base('speed', ('movespeed', 'mspd'), now)
-        self._learn_base('rapid', ('swing_duration', 'swing_maxcool', 'gatherswing_duration', 'gatherswing_maxcool'), now)
+        self._learn_base('cooldown', ('swing_duration', 'swing_maxcool', 'gatherswing_duration', 'gatherswing_maxcool'), now)
         # --- 无敌 (god mode) ---
         # How HP actually works in this game (found by watching the live values):
         #   * whenever the natural-regeneration countdown (hp_regentimer, counts down to 0, then heals hp up
@@ -559,20 +557,20 @@ class Worker(threading.Thread):
                 if abs(r.value - self._mspd_target) > 1e-6:
                     self._mspd_target = r.value * m
                     p.write(V['mspd'], self._mspd_target)
-        # --- rapid attack/gather: keep durations at base/mult; follow base changes from weapon swaps ---
-        if self.flags['rapid']:
-            m = self.rapid_mult
+        # --- attack / gather swing speed (part of 冷却加速 since v1.6.4): durations & cooldowns at base/mult ---
+        if self.flags['cooldown']:
+            m = max(1.0, self.cooldown_mult)
             for n in ('swing_duration', 'swing_maxcool', 'gatherswing_duration', 'gatherswing_maxcool'):
                 r = p.read_ptr(V[n])
                 if r is None or r.kind != REAL:
                     continue
                 base = self.base.get(n, r.value)
-                target = self._rapid_targets.get(n, base / m)
+                target = self._swing_targets.get(n, base / m)
                 if r.value > target * 1.5:        # game reset to a (possibly new) base
                     base = r.value
                     self.base[n] = base
                     target = base / m
-                self._rapid_targets[n] = target
+                self._swing_targets[n] = target
                 if abs(r.value - target) > 1e-6:
                     p.write(V[n], target)
         # --- day/night & spawn toggles (globals, enforced while on, cleared when off) ---
@@ -589,7 +587,7 @@ class Worker(threading.Thread):
         # --- gain rate: any item gain (gathering, monster drops, rewards...) is topped up to mult x ---
         if self.flags['gather_rate']:
             self.apply_gather_rate()
-        # --- equipment cooldowns run mult x faster ---
+        # --- item cooldowns (ITEMS_COOLING) run mult x faster ---
         if self.flags['cooldown'] and self.cooldown_mult > 1.0:
             self.apply_cooldown()
 
@@ -948,12 +946,6 @@ class App(tk.Tk):
                 sp.configure(command=lambda: self.cmd_q.put(('set_speed_mult', self.speed_var.get())))
                 self.speed_var.trace_add('write', lambda *a: self.cmd_q.put(('set_speed_mult', self.speed_var.get())))
                 ttk.Label(row, text='×').pack(side='right')
-            if key == 'rapid':
-                self.rapid_var = tk.DoubleVar(value=self.cfg['rapid_mult'])
-                sp = ttk.Spinbox(row, from_=1.0, to=10.0, increment=1.0, width=5, textvariable=self.rapid_var)
-                sp.pack(side='right', padx=2)
-                self.rapid_var.trace_add('write', lambda *a: self.cmd_q.put(('set_rapid_mult', self.rapid_var.get())))
-                ttk.Label(row, text='倍速').pack(side='right')
             if key == 'gather_rate':
                 self.gather_var = tk.DoubleVar(value=self.cfg['gather_mult'])
                 sp = ttk.Spinbox(row, from_=1.0, to=10.0, increment=0.5, width=5, textvariable=self.gather_var)
@@ -1170,7 +1162,10 @@ class App(tk.Tk):
         if st.get('flags', {}).get('gather_rate'):
             info += '\n物品获取倍率: %.1f 倍（采集/掉落都生效）    加成累计: +%d 件' % (st.get('gather_mult', 2.0), st.get('gr_bonus', 0))
         if st.get('flags', {}).get('cooldown'):
-            info += '\n冷却加速: %s' % ('%d 件装备计时中' % st['cd_active'] if st.get('cd_active') else '等待装备使用…')
+            cm = st.get('cooldown_mult', 10.0)
+            info += '\n冷却加速: 生效中（%.1f 倍，挥击/物品冷却）' % cm
+            if st.get('cd_active'):
+                info += ' 物品计时 %d 件' % st['cd_active']
         self.info_var.set(info)
         for k, v in st.get('flags', {}).items():
             if k in self.vars and self.vars[k].get() != v:

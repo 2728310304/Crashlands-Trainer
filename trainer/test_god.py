@@ -13,7 +13,7 @@ old_cfg = os.path.join(tmpd, 'config.json')
 with open(old_cfg, 'w', encoding='utf-8') as f:
     json.dump({'hotkeys': {'hp_lock': 'F2', 'invincible': 'F1', 'speed': 'F3', 'rapid': 'F4', 'day': 'F5',
                            'item_lock': 'F6', 'item_gain': 'F7', 'all_off': 'F8', 'gather_rate': 'F9', 'cooldown': 'F10'},
-               'gather_mult': 7.0, 'hp_lock_value': 500, 'topmost': True}, f)
+               'gather_mult': 7.0, 'rapid_mult': 3.0, 'hp_lock_value': 500, 'topmost': True}, f)
 orig_path = cl_trainer.CONFIG_PATH
 cl_trainer.CONFIG_PATH = old_cfg
 try:
@@ -26,8 +26,10 @@ assert 'hp_lock' not in cfg['hotkeys'] and 'invincible' not in cfg['hotkeys']
 assert 'hp_lock_value' not in cfg and 'hp_lock_value' not in DEFAULT_CFG
 assert cfg['gather_mult'] == 7.0 and cfg['topmost'] is True
 assert cfg['hotkeys']['gather_rate'] == 'F9' and cfg['hotkeys']['speed'] == 'F3'
+assert 'rapid' not in cfg['hotkeys'] and 'rapid_mult' not in cfg, 'v1.6.4: rapid merged into cooldown'
 fresh = json.loads(json.dumps(DEFAULT_CFG))
 assert fresh['hotkeys']['god'] == 'F1' and 'invincible' not in fresh['hotkeys']
+assert 'rapid' not in fresh['hotkeys'] and 'rapid_mult' not in fresh
 print('config migration OK')
 
 # ---- 2. live game ----

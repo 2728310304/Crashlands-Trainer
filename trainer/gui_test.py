@@ -134,19 +134,18 @@ try:
     print('info line:', app.info_var.get())
     # add an unowned item through the GUI button, then undo it
     app.owned_only.set(False); app.refresh_tree(); pump(0.5)
-    app.tree.selection_set('3'); pump(0.3)
-    if app.selected != 3:
-        fail('could not select unowned id 3')
     cnt_before = it.refresh()
-    if 3 in it.id_to_idx:
-        fail('id 3 is owned now; pick another unowned id for the test')
+    pick = next(i for i in range(1, 300) if i not in it.id_to_idx)
+    app.tree.selection_set(str(pick)); pump(0.3)
+    if app.selected != pick:
+        fail('could not select unowned id %d' % pick)
     if -1 not in it.inventory():
         print('NOTE: inventory has no free slot right now (all %d slots used) - skipping add/undo check' % len(it.inventory()))
     else:
         app.count_var.set('1'); app.add_item(); pump(0.8)
         it.refresh()
         print('add via GUI -> count %d -> %d, last id %d stack %s' % (cnt_before, it.count, it.ids[-1], it.stack(it.count - 1)))
-        if it.count != cnt_before + 1 or it.ids[-1] != 3 or it.stack(it.count - 1) != 1:
+        if it.count != cnt_before + 1 or it.ids[-1] != pick or it.stack(it.count - 1) != 1:
             fail('add_item via GUI failed')
         app.cmd_q.put(('undo_add',)); pump(0.8)
         it.refresh()

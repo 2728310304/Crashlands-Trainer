@@ -4,9 +4,9 @@
 
 **《崩溃大陆 1》（Steam 版）中文单机修改器**
 
-无敌（不受伤害） · 移速 · 快速攻击 · 资源倍率 · 资源不减反增 · 装备冷却加速 · 物品编辑器
+无敌（不受伤害） · 移速 · 冷却加速 · 资源倍率 · 资源不减反增 · 物品编辑器
 
-![version](https://img.shields.io/badge/version-v1.6.3-2f6fed?style=flat-square)
+![version](https://img.shields.io/badge/version-v1.6.4-2f6fed?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?style=flat-square)
 ![python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![license](https://img.shields.io/badge/license-免费分享%20禁止倒卖-c0392b?style=flat-square)
@@ -35,11 +35,11 @@
 <table>
 <tr>
 <td align="center"><b>无敌（F1）</b><br><img src="docs/demos/lock-hp.gif" width="420" alt="无敌"></td>
-<td align="center"><b>快速攻击 / 采集（F4）</b><br><img src="docs/demos/attack-speed.gif" width="420" alt="快速攻击"></td>
+<td align="center"><b>冷却加速（F10）· 攻击/采集挥击</b><br><img src="docs/demos/attack-speed.gif" width="420" alt="冷却加速"></td>
 </tr>
 <tr>
 <td align="center"><b>移动速度倍率（F3）</b><br><img src="docs/demos/move-speed.gif" width="420" alt="移速"></td>
-<td align="center"><b>装备冷却加速（F10）</b><br><img src="docs/demos/equip-cooldown.gif" width="420" alt="冷却加速"></td>
+<td align="center"><b>冷却加速（F10）· 物品/武器/装备</b><br><img src="docs/demos/equip-cooldown.gif" width="420" alt="冷却加速"></td>
 </tr>
 <tr>
 <td align="center"><b>资源获取倍率（F9）</b><br><img src="docs/demos/gather-rate.gif" width="420" alt="资源倍率"></td>
@@ -61,12 +61,11 @@
 | --- | :---: | --- |
 | 无敌（不受任何伤害） | `F1` | 开启后生命值维持在最大生命的 1000 倍并一直补满、冻结回血倒计时（不会再被夹回上限），并置位无敌标志：被打只扣巨大生命池里的一点点，**不掉血、不会死**。关闭恢复真实生命值。v1.6.1 起只有一个无敌开关，原来的"锁血数值"和 F2 已移除 |
 | 移动速度倍率 | `F3` | 默认 2.0 倍，可调 |
-| 快速攻击 / 采集 | `F4` | 默认 3.0 倍，可调 |
 | 昼夜循环 | `F5` | 正常 → 永昼 → 永夜 循环切换 |
 | 物品数量锁定 | `F6` | 开启后消耗品数量不减，合成/制作消耗时工作台的"拥有数"也会一起恢复 |
 | 资源不减反增 | `F7` | 游戏消耗多少资源，背包里反而多多少；工作台"拥有数"同步增加，可反复合成 |
-| 资源获取倍率 | `F9` | 默认 2.0 倍：任何来源的物品获得都按倍率补足（采集植物/树木/石头、击败怪物掉落、任务奖励等）；每 0.05 秒按物品 ID 的总数对比判断，不依赖"正在采集"标志，稳定不漏。v1.6.3 起：游戏重新定位玩家实例（过场/切场景/读档）后自动重置累计表缓存，加成不再失效 |
-| 装备冷却加速 | `F10` | 默认 10 倍：装备（如粉碎球拍）使用后的冷却时间缩短（15 秒 → 约 1.5 秒） |
+| 资源获取倍率 | `F9` | 默认 2.0 倍：任何来源的物品获得都按倍率补足（采集植物/树木/石头、击败怪物掉落、任务奖励等）；每 0.05 秒按物品 ID 的总数对比判断，不依赖"正在采集"标志，稳定不漏。v1.6.3 起：游戏重新定位玩家实例（过场/切场景/读档）后自动重置相关缓存与基线。**v1.6.4 修复了修改 INT32 堆叠时写坏相邻条目的 bug**——新存档里堆叠全是 INT32，此前会出现"本局不生效、重进才显示数量变多/物品变成 0"的情况；现在 2 倍、5 倍、10 倍等所有倍率对新旧存档都立即生效 |
+| 冷却加速（物品/武器/装备） | `F10` | 默认 10 倍，统一加速所有冷却：物品（食物/药品）与武器/装备使用后的倒计时、以及攻击/采集挥击的动作时长与间隔。**v1.6.4 起把原来的"快速攻击/采集"（F4）合并进这个开关**，不再分两个；旧配置里的 F4 会自动去掉 |
 | 全部关闭 | `F8` | 一键关闭所有功能并恢复原值 |
 | 其他开关 | — | 禁止生物刷新 / 禁止资源刷新 / 禁止物品掉落 |
 | 等级设置 | — | 直接设置角色等级 |
@@ -76,7 +75,7 @@
 
 ## 下载与使用
 
-1. 打开 [Releases](../../releases/latest)，下载最新的 `CrashlandsTrainer_v1.6.3.zip`（压缩包里带 exe、使用说明、更新说明）
+1. 打开 [Releases](../../releases/latest)，下载最新的 `CrashlandsTrainer_v1.6.4.zip`（压缩包里带 exe、使用说明、更新说明）
 2. 解压到任意目录（建议不要放在 `Program Files` 等需要管理员权限的目录）
 3. **先启动游戏并读取存档**（进入地图）
 4. 双击 `CrashlandsTrainer.exe`。启动时会弹出欢迎/声明窗口，点击「开始使用」后进入主界面
@@ -132,6 +131,7 @@ python test_god.py        # 无敌机制自检（巨大生命池 / 回血倒计�
 python test_god_gui.py    # 界面自检（确认只剩一个 F1 无敌开关、状态栏显示正确）
 python test_refind.py     # 玩家实例重新定位自检（移速/攻速基线重学、快照重建、累计表缓存重建）
 python test_fix.py        # 物品编辑器/数量锁定/资源不减反增回归（新存档无累计表时只校验背包栈）
+python test_v164.py       # v1.6.4 回归：INT32 堆叠写入不再越界 20 字节（不损坏相邻条目）、冷却加速合并挥击、旧配置 rapid 自动丢弃
 python gui_test.py        # 界面回归测试（会短暂改动数值并恢复）
 ```
 

@@ -728,7 +728,10 @@ class Items:
             return False
         kind = struct.unpack_from('<i', b, 12)[0]
         if kind == INT32:
-            return self.g.proc.write(addr, struct.pack('<ii4x', int(n), 0) + b[8:16])
+            # 16 bytes exactly: int32 value + 4 zero bytes + flags(4) + kind(4). (An earlier version used
+            # '<ii4x' here, which wrote 20 bytes: it turned the RValue's own kind into 0 (REAL) and zeroed the
+            # low 4 bytes of the NEXT stack entry — every INT32 stack write was lost and damaged its neighbour.)
+            return self.g.proc.write(addr, struct.pack('<ii', int(n), 0) + b[8:16])
         return self.g.proc.write(addr, struct.pack('<d', float(n)) + b[8:16])
 
     def all_stacks(self):
