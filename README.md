@@ -4,9 +4,9 @@
 
 **《崩溃大陆 1》（Steam 版）中文单机修改器**
 
-锁血 · 无敌 · 移速 · 快速攻击 · 资源倍率 · 资源不减反增 · 装备冷却加速 · 物品编辑器
+无敌（不受伤害） · 移速 · 快速攻击 · 资源倍率 · 资源不减反增 · 装备冷却加速 · 物品编辑器
 
-![version](https://img.shields.io/badge/version-v1.6-2f6fed?style=flat-square)
+![version](https://img.shields.io/badge/version-v1.6.1-2f6fed?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?style=flat-square)
 ![python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![license](https://img.shields.io/badge/license-免费分享%20禁止倒卖-c0392b?style=flat-square)
@@ -34,7 +34,7 @@
 
 <table>
 <tr>
-<td align="center"><b>锁血（F1）</b><br><img src="docs/demos/lock-hp.gif" width="420" alt="锁血"></td>
+<td align="center"><b>无敌（F1）</b><br><img src="docs/demos/lock-hp.gif" width="420" alt="无敌"></td>
 <td align="center"><b>快速攻击 / 采集（F4）</b><br><img src="docs/demos/attack-speed.gif" width="420" alt="快速攻击"></td>
 </tr>
 <tr>
@@ -59,8 +59,7 @@
 
 | 功能 | 默认热键 | 说明 |
 | --- | :---: | --- |
-| 锁定生命（锁血） | `F1` | 把生命值锁定在最大值（自动记录出现过的最高生命，也可以在界面手动填写固定值） |
-| 无敌（免受伤害） | `F2` | 开启后不会受到伤害 |
+| 无敌（不受任何伤害） | `F1` | 开启后生命值维持在最大生命的 1000 倍并一直补满、冻结回血倒计时（不会再被夹回上限），并置位无敌标志：被打只扣巨大生命池里的一点点，**不掉血、不会死**。关闭恢复真实生命值。v1.6.1 起只有一个无敌开关，原来的"锁血数值"和 F2 已移除 |
 | 移动速度倍率 | `F3` | 默认 2.0 倍，可调 |
 | 快速攻击 / 采集 | `F4` | 默认 3.0 倍，可调 |
 | 昼夜循环 | `F5` | 正常 → 永昼 → 永夜 循环切换 |
@@ -77,7 +76,7 @@
 
 ## 下载与使用
 
-1. 打开 [Releases](../../releases/latest)，下载最新的 `CrashlandsTrainer_v1.6.zip`
+1. 打开 [Releases](../../releases/latest)，下载最新的 `CrashlandsTrainer_v1.6.1.zip`
 2. 解压到任意目录（建议不要放在 `Program Files` 等需要管理员权限的目录）
 3. **先启动游戏并读取存档**（进入地图）
 4. 双击 `CrashlandsTrainer.exe`。启动时会弹出欢迎/声明窗口，点击「开始使用」后进入主界面
@@ -97,6 +96,9 @@ A：修改器依赖游戏当前版本的内存结构，游戏更新后可能需�
 
 **Q：资源倍率为什么提示数字慢半拍？**
 A：左侧的「+物品 (N)」提示在每一刀命中时就取好了数，加上去的数量会滞后一刀显示，实际背包数量是立刻增加的。F9 现在对所有物品获得生效（采集和怪物掉落都算）。
+
+**Q：开了无敌后左上角血量变成几千万？**
+A：这是正常的：无敌会把生命池设成最大生命的 1000 倍并冻结回血计时，所以受到攻击只扣掉一点点然后立刻补满——不掉血、不会死。关掉无敌（或关闭修改器）后恢复真实血量。老版本里的"锁血数值"和 F2 锁血已合并进这一个 F1 无敌开关。
 
 **Q：修改的物品会不会保存？**
 A：物品改动直接写入游戏内存，游戏保存存档时会一并保存。**修改前建议先备份存档**（`%LOCALAPPDATA%\Crashlands\Game\Saves`）。
@@ -126,6 +128,8 @@ powershell -ExecutionPolicy Bypass -File tools\build_exe.ps1
 cd trainer
 python smoke_test.py      # 内存读写与变量定位自检
 python test_gather.py     # 获取倍率机制自检（含掉落/未采集时获得、倍率取整）
+python test_god.py        # 无敌机制自检（巨大生命池 / 回血倒计时冻结 / 受击补满 / 关闭恢复 / 旧配置迁移）
+python test_god_gui.py    # 界面自检（确认只剩一个 F1 无敌开关、状态栏显示正确）
 python gui_test.py        # 界面回归测试（会短暂改动数值并恢复）
 ```
 

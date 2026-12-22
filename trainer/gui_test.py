@@ -76,17 +76,37 @@ try:
     print('speed off -> movespeed', ms2, 'base', base_ms)
     if abs(ms2 - (base_ms or 160.5)) > 0.01:
         fail('movespeed not restored after speed off: %r' % ms2)
-    app.vars['invincible'].set(True)
-    app.cmd_q.put(('flag', 'invincible', app.vars['invincible'].get())); pump(0.5)
-    inv = app.worker.player.read_ptr(VAR['invincible']).value
-    print('invincible via GUI ->', inv)
-    if inv != 1:
-        fail('invincible not set')
-    app.vars['invincible'].set(False); app.cmd_q.put(('flag', 'invincible', False)); pump(0.5)
-    inv2 = app.worker.player.read_ptr(VAR['invincible']).value
-    print('invincible off ->', inv2)
-    if inv2 != 0:
-        fail('invincible not cleared on disable')
+    # 无敌 (god): one switch; hp is held at ~1000x the real max, the regeneration countdown is frozen at 10 s
+    # (otherwise the game clamps hp back to its max when it fires) and the invincible flag is set as well.
+    app.vars['god'].set(True)
+    app.cmd_q.put(('flag', 'god', app.vars['god'].get())); pump(0.5)
+    wh = app.worker
+    hp = wh.player.read_ptr(VAR['hp']).value
+    inv = wh.player.read_ptr(VAR['invincible']).value
+    reg = wh.player.read_ptr(VAR['hp_regentimer']).value
+    print('god on -> hp', hp, 'invincible', inv, 'regen', reg, 'hp_max_seen', wh.hp_max_seen)
+    if inv != 1 or not (wh.hp_max_seen > 0 and hp > wh.hp_max_seen * 100):
+        fail('god mode not applied')
+    if reg < 1.0:
+        fail('regen countdown was not frozen')
+    pump(2.0)
+    hp2 = wh.player.read_ptr(VAR['hp']).value
+    print('god still on after 2 s -> hp', hp2, 'regen', wh.player.read_ptr(VAR['hp_regentimer']).value)
+    if hp2 < wh.hp_max_seen * 100:
+        fail('god hp was clamped back: %r' % hp2)
+    print('info line (god on):', app.info_var.get().replace('\n', ' | '))
+    if '无敌' not in app.info_var.get():
+        fail('info line does not show god state')
+    app.vars['god'].set(False); app.cmd_q.put(('flag', 'god', False)); pump(0.5)
+    hp3 = wh.player.read_ptr(VAR['hp']).value
+    inv3 = wh.player.read_ptr(VAR['invincible']).value
+    print('god off -> hp', hp3, 'invincible', inv3)
+    if inv3 != 0 or hp3 > wh.hp_max_seen * 2:
+        fail('god mode not reverted on disable')
+    if hasattr(app, 'hplVar'):
+        fail('old hp lock value input still present')
+    if 'god' not in app.cfg['hotkeys'] or 'hp_lock' in app.cfg['hotkeys'] or 'invincible' in app.cfg['hotkeys']:
+        fail('hotkey config not migrated to god')
     # gather multiplier: spinbox feeds the worker, the checkbox follows a flag toggle, the info line reports it
     app.gather_var.set(2.5); pump(0.4)
     print('gather_mult via spinbox ->', app.worker.gather_mult, 'cfg', app.cfg.get('gather_mult'))

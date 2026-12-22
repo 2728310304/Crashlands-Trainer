@@ -24,16 +24,16 @@ NAMES_PATH = os.path.join(APP_DIR, 'item_names.json')
 if not os.path.exists(NAMES_PATH):                       # a copy next to the exe overrides the bundled one
     NAMES_PATH = os.path.join(DATA_DIR, 'item_names.json')
 TICK = 0.05      # poll interval of the feature loop (20 Hz): fast enough to see every stack change made by the game
-APP_TITLE = 'Crashlands 修改器 v1.6  —  Steam 版'
-APP_VERSION = 'v1.6'
+APP_TITLE = 'Crashlands 修改器 v1.6.1  —  Steam 版'
+APP_VERSION = 'v1.6.1'
 AUTHOR = '莫吸哥鸡肉卷'
 HEYBOX_ID = '43794195'
 GROUP_NO = '1042115039'
 
 DEFAULT_CFG = {
-    'hotkeys': {'hp_lock': 'F1', 'invincible': 'F2', 'speed': 'F3', 'rapid': 'F4', 'day': 'F5',
+    'hotkeys': {'god': 'F1', 'speed': 'F3', 'rapid': 'F4', 'day': 'F5',
                 'item_lock': 'F6', 'item_gain': 'F7', 'all_off': 'F8', 'gather_rate': 'F9', 'cooldown': 'F10'},
-    'speed_mult': 2.0, 'rapid_mult': 3.0, 'gather_mult': 2.0, 'cooldown_mult': 10.0, 'hp_lock_value': 0, 'topmost': False, 'geometry': '',
+    'speed_mult': 2.0, 'rapid_mult': 3.0, 'gather_mult': 2.0, 'cooldown_mult': 10.0, 'topmost': False, 'geometry': '',
 }
 
 VK = {'SPACE': 0x20, 'TAB': 0x09, 'INSERT': 0x2D, 'DELETE': 0x2E, 'HOME': 0x24, 'END': 0x23,
@@ -73,6 +73,13 @@ def load_cfg():
                 cfg[k].update(v)
             else:
                 cfg[k] = v
+        # v1.6.1: the old "锁血 (hp_lock)" and "无敌 (invincible)" switches became one "无敌 (god)" switch.
+        uh = user.get('hotkeys') if isinstance(user, dict) else None
+        if isinstance(uh, dict) and 'god' not in uh and uh.get('hp_lock'):
+            cfg['hotkeys']['god'] = uh['hp_lock']
+        cfg['hotkeys'].pop('hp_lock', None)
+        cfg['hotkeys'].pop('invincible', None)
+        cfg.pop('hp_lock_value', None)
     except Exception:
         pass
     return cfg
@@ -93,8 +100,7 @@ def load_names():
 
 
 FEATURE_LABELS = [  # key, label, hotkey key
-    ('hp_lock', '锁定生命 (锁血)', 'hp_lock'),
-    ('invincible', '无敌 (免受伤害)', 'invincible'),
+    ('god', '无敌 (不受任何伤害)', 'god'),
     ('speed', '移动速度倍率', 'speed'),
     ('rapid', '快速攻击 / 采集', 'rapid'),
     ('gather_rate', '资源获取倍率 (采集/掉落)', 'gather_rate'),
@@ -121,7 +127,7 @@ class Worker(threading.Thread):
         self.rapid_mult = float(cfg.get('rapid_mult', 3.0))
         self.gather_mult = float(cfg.get('gather_mult', 2.0))
         self.cooldown_mult = min(100.0, max(1.0, float(cfg.get('cooldown_mult', 10.0))))
-        self.hp_lock_value = int(cfg.get('hp_lock_value', 0))
+        self.god_hp = 0.0         # while 无敌 is on: the huge hp value we hold the player at (max HP x 1000)
         self.game = None
         self.player = None
         self.items = None
@@ -198,8 +204,19 @@ class Worker(threading.Thread):
             self._gr_prev, self._gr_frac, self.gr_bonus = None, 0.0, 0
         if key == 'cooldown' and not value:
             self._cd_nodes = {}
-        if key == 'invincible' and not value and self.player and self.game and self.game.player_valid():
-            self.player.write(VAR['invincible'], 0)
+        if key == 'god' and not value and self.player and self.game and self.game.player_valid():
+            # leave 无敌: stop pinning HP, put the real HP back and clear the game's invincible flag
+            try:
+                inv = self.player.read_ptr(VAR['invincible'])
+                if inv is not None and inv.value:
+                    self.player.write(VAR['invincible'], 0)
+                if self.god_hp > 0.0 and self.hp_max_seen > 0.0:
+                    hp = self.player.read_ptr(VAR['hp'])
+                    if hp is not None and hp.kind == REAL and hp.value > self.hp_max_seen:
+                        self.player.write(VAR['hp'], self.hp_max_seen)
+            except Exception:
+                pass
+            self.god_hp = 0.0
         if key in ('speed', 'rapid') and not value:
             self.restore_base(key)
 
@@ -239,6 +256,7 @@ class Worker(threading.Thread):
         self.running = False
         if self.player:
             try:
+                self.set_flag('god', False)      # put the real HP back and clear the invincible flag
                 self.restore_base('speed')
                 self.restore_base('rapid')
             except Exception:
@@ -348,9 +366,6 @@ class Worker(threading.Thread):
         elif op == 'set_cooldown_mult':
             self.cooldown_mult = min(100.0, max(1.0, float(args[0])))
             self.cfg['cooldown_mult'] = self.cooldown_mult
-        elif op == 'set_hp_lock_value':
-            self.hp_lock_value = max(0, int(args[0]))
-            self.cfg['hp_lock_value'] = self.hp_lock_value
         elif op == 'flag':
             self.set_flag(args[0], bool(args[1]))
         elif op == 'all_off':
@@ -400,6 +415,7 @@ class Worker(threading.Thread):
             self.log('已找到玩家实例 (变量表 0x%x, %d 个变量)' % (self.player.base, len(self.player.index)))
             self._warm_totals()
             self.hp_max_seen = 0.0
+            self.god_hp = 0.0
             self.base = {}
             self.lock_snapshot = None
             self._lock_slots = None
@@ -419,7 +435,7 @@ class Worker(threading.Thread):
                 'hp': hp.value if hp and hp.kind == REAL else None,
                 'level': lvl.value if lvl else None,
                 'movespeed': ms.value if ms and ms.kind == REAL else None,
-                'hp_lock': self.hp_lock_value or self.hp_max_seen,
+                'hp_max': self.hp_max_seen,
                 'flags': dict(self.flags), 'day': self.day,
                 'gr_bonus': self.gr_bonus, 'gather_mult': self.gather_mult,
                 'cd_active': self.cd_active,
@@ -427,8 +443,7 @@ class Worker(threading.Thread):
 
     def check_hotkeys(self):
         hk = self.cfg.get('hotkeys', {})
-        actions = {'hp_lock': lambda: self.set_flag('hp_lock', not self.flags['hp_lock']),
-                   'invincible': lambda: self.set_flag('invincible', not self.flags['invincible']),
+        actions = {'god': lambda: self.set_flag('god', not self.flags['god']),
                    'speed': lambda: self.set_flag('speed', not self.flags['speed']),
                    'rapid': lambda: self.set_flag('rapid', not self.flags['rapid']),
                    'gather_rate': lambda: self.set_flag('gather_rate', not self.flags['gather_rate']),
@@ -473,19 +488,31 @@ class Worker(threading.Thread):
             self._capture_base(('movespeed', 'mspd'))
         if not self.flags['rapid'] and now - self._off_since.get('rapid', 0) > 0.3:
             self._capture_base(('swing_duration', 'swing_maxcool', 'gatherswing_duration', 'gatherswing_maxcool'))
-        # --- HP lock ---
+        # --- 无敌 (god mode) ---
+        # How HP actually works in this game (found by watching the live values):
+        #   * whenever the natural-regeneration countdown (hp_regentimer, counts down to 0, then heals hp up
+        #     to the maximum) fires, hp is clamped back to the real maximum — so a huge hp alone does not last;
+        #   * the game's own "invincible" variable alone did not stop ordinary damage in our tests.
+        # So we hold hp at 1000x the real maximum (one hit can never bring it to 0) AND keep hp_regentimer
+        # frozen at 10 s so the clamp never runs, plus set the invincible flag as a bonus.
+        # On disable the real HP is restored and the flag is cleared.
         hp = p.read_ptr(V['hp'])
         if hp and hp.kind == REAL:
-            if hp.value > self.hp_max_seen:
+            if self.flags['god']:
+                if self.god_hp <= 0.0:
+                    base = self.hp_max_seen if self.hp_max_seen > 0.0 else (hp.value if 0.0 < hp.value < 1e9 else 0.0)
+                    if base > 0.0:
+                        self.hp_max_seen = base
+                        self.god_hp = base * 1000.0
+                if self.god_hp > 0.0:
+                    if hp.value < self.god_hp - 0.5:
+                        p.write(V['hp'], self.god_hp)
+                    p.write(V['hp_regentimer'], 10.0)
+                    inv = p.read_ptr(V['invincible'])
+                    if inv is None or not inv.value:
+                        p.write(V['invincible'], 1)
+            elif hp.value < 1e9 and hp.value > self.hp_max_seen:
                 self.hp_max_seen = hp.value
-            if self.flags['hp_lock']:
-                target = float(max(self.hp_lock_value, self.hp_max_seen))
-                if hp.value < target - 0.5:
-                    p.write(V['hp'], target)
-        if self.flags['invincible']:
-            inv = p.read_ptr(V['invincible'])
-            if inv is None or not inv.value:
-                p.write(V['invincible'], 1)
         # --- speed: movespeed = base*mult every tick. mspd (per-frame speed) is derived from movespeed by the game;
         #     only compensate if the game clearly does NOT derive it (ratio deviates > 5% from movespeed/60). ---
         if self.flags['speed'] and 'movespeed' in self.base:
@@ -904,14 +931,6 @@ class App(tk.Tk):
                 self.cooldown_var.trace_add('write', lambda *a: self.cmd_q.put(('set_cooldown_mult', self.cooldown_var.get())))
                 ttk.Label(row, text='×').pack(side='right')
 
-        # HP lock value
-        row = ttk.Frame(left)
-        row.pack(fill='x', pady=2)
-        ttk.Label(row, text='锁血数值 (0 = 自动取最大生命)').pack(side='left')
-        self.hplVar = tk.IntVar(value=int(self.cfg.get('hp_lock_value', 0)))
-        ttk.Entry(row, textvariable=self.hplVar, width=9).pack(side='right')
-        self.hplVar.trace_add('write', lambda *a: self.cmd_q.put(('set_hp_lock_value', self.hplVar.get() if str(self.hplVar.get()) else 0)))
-
         # day / night
         row = ttk.Frame(left)
         row.pack(fill='x', pady=(8, 2))
@@ -934,7 +953,7 @@ class App(tk.Tk):
         ttk.Button(row, text='设置等级', command=lambda: self.cmd_q.put(('set_level', self.level_var.get()))).pack(side='left')
         ttk.Button(left, text='全部关闭 [F8]', command=lambda: self.cmd_q.put(('all_off',))).pack(fill='x', pady=(10, 2))
         self.info_var = tk.StringVar(value='')
-        ttk.Label(left, textvariable=self.info_var, foreground='#036').pack(anchor='w', pady=(6, 0))
+        ttk.Label(left, textvariable=self.info_var, foreground='#036', wraplength=310, justify='left').pack(anchor='w', pady=(6, 0))
         ttk.Label(left, text='快捷键可在 config.json 中修改\n(设置 → 修改 hotkeys 后重启)', foreground='#777', justify='left').pack(anchor='w', pady=(8, 0))
 
         # ---- item editor ----
@@ -1104,9 +1123,14 @@ class App(tk.Tk):
             return
         self.status_var.set('● 已连接 Crashlands.exe (pid %d)  —  运行中' % st.get('pid', 0))
         hp = st.get('hp')
-        info = '生命: %s / 锁定 %s    等级: %s    移速: %s' % (
-            '' if hp is None else '%d' % hp, '' if not st.get('hp_lock') else '%d' % st['hp_lock'],
-            st.get('level', ''), '' if st.get('movespeed') is None else '%.1f' % st['movespeed'])
+        flags = st.get('flags', {})
+        if flags.get('god') and hp is not None and st.get('hp_max') and hp > st['hp_max'] * 10:
+            info = '生命: 无敌生效中    等级: %s    移速: %s\n生命已锁定为 %d，不会受到任何伤害' % (
+                st.get('level', ''), '' if st.get('movespeed') is None else '%.1f' % st['movespeed'], int(hp))
+        else:
+            info = '生命: %s / %s    等级: %s    移速: %s' % (
+                '' if hp is None else '%d' % hp, '' if not st.get('hp_max') else '%d' % st['hp_max'],
+                st.get('level', ''), '' if st.get('movespeed') is None else '%.1f' % st['movespeed'])
         if st.get('flags', {}).get('gather_rate'):
             info += '\n物品获取倍率: %.1f 倍（采集/掉落都生效）    加成累计: +%d 件' % (st.get('gather_mult', 2.0), st.get('gr_bonus', 0))
         if st.get('flags', {}).get('cooldown'):

@@ -61,10 +61,17 @@ try:
     cmd_q.put(('flag', 'rapid', False)); time.sleep(0.4)
     check('rapid off all four', [p.read_ptr(VAR[n]).value for n in RAPID_VARS], b_rapid)
 
-    cmd_q.put(('flag', 'invincible', True)); time.sleep(0.4)
-    check('invincible on', p.read_ptr(VAR['invincible']).value, 1)
-    cmd_q.put(('flag', 'invincible', False)); time.sleep(0.3)
-    p.write(VAR['invincible'], 0)
+    # 无敌 (god): hp held at 1000x the real max + regeneration countdown frozen at 10 s + invincible flag set
+    base_hp = p.read_ptr(VAR['hp']).value
+    cmd_q.put(('flag', 'god', True)); time.sleep(0.8)
+    check('god invincible flag', p.read_ptr(VAR['invincible']).value, 1)
+    check('god hp is huge', p.read_ptr(VAR['hp']).value > base_hp * 900, True)
+    check('god regen frozen', p.read_ptr(VAR['hp_regentimer']).value > 5, True)
+    time.sleep(1.5)
+    check('god hp still huge after 1.5s', p.read_ptr(VAR['hp']).value > base_hp * 900, True)
+    cmd_q.put(('flag', 'god', False)); time.sleep(0.4)
+    check('god off invincible', p.read_ptr(VAR['invincible']).value, 0)
+    check('god off hp restored', p.read_ptr(VAR['hp']).value <= base_hp * 2, True)
 
     cmd_q.put(('set_day', 'night')); time.sleep(0.4)
     check('perpetual night on', G.read_ptr(VAR['PERPETUAL_NIGHT']).value, 1)
